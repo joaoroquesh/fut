@@ -26,7 +26,7 @@ function adjustNumber(id, delta) {
   if ((id === 'playersPerTeam' || id === 'numCourts') && typeof renderPlayerList === 'function') {
     renderPlayerList();
   }
-  if (id === 'numCourts' && typeof renderTeamNameInputs === 'function') {
+  if ((id === 'numCourts' || id === 'playersPerTeam') && typeof renderTeamNameInputs === 'function') {
     renderTeamNameInputs();
   }
 }
@@ -70,6 +70,7 @@ function applyMatchConfig() {
     document.getElementById('playersPerTeam').textContent = playersPerTeam;
     adaptTeamsToNewSize(oldPPT, playersPerTeam);
     rebalanceStars();
+    rebuildRostersFromCurrent();
     teamChanged = true;
   }
 

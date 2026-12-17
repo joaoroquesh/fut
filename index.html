@@ -2,8 +2,8 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#1A1A1A">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0E1013">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Fut Shalom</title>
@@ -11,234 +11,262 @@
 </head>
 <body>
 
-  <!-- TELA 1: Configuracao -->
+  <!-- TELA 1: Configuração -->
   <div id="screen-setup" class="screen active">
-    <h1>Fut Shalom</h1>
+    <header class="app-bar">
+      <div class="brand"><span class="ball" aria-hidden="true"></span>Fut Shalom</div>
+      <p class="app-sub">Monte o racha em três passos</p>
+    </header>
 
-    <div class="config-grid">
-      <div class="config-section">
-        <label>Jogadores por time</label>
-        <div class="number-control">
-          <button onclick="adjustNumber('playersPerTeam', -1)">−</button>
-          <span id="playersPerTeam">6</span>
-          <button onclick="adjustNumber('playersPerTeam', 1)">+</button>
+    <section class="card">
+      <h2 class="card-title"><span class="step">1</span>Como vai ser o jogo</h2>
+      <div class="config-grid">
+        <div class="config-section">
+          <label>Jogadores por time</label>
+          <div class="number-control">
+            <button aria-label="Menos" onclick="adjustNumber('playersPerTeam', -1)">−</button>
+            <span id="playersPerTeam">6</span>
+            <button aria-label="Mais" onclick="adjustNumber('playersPerTeam', 1)">+</button>
+          </div>
+        </div>
+        <div class="config-section">
+          <label>Minutos por jogo</label>
+          <div class="number-control">
+            <button aria-label="Menos" onclick="adjustNumber('gameTime', -1)">−</button>
+            <span id="gameTime">7</span>
+            <button aria-label="Mais" onclick="adjustNumber('gameTime', 1)">+</button>
+          </div>
+        </div>
+        <div class="config-section">
+          <label>Gols para acabar</label>
+          <div class="number-control">
+            <button aria-label="Menos" onclick="adjustNumber('goalsPerMatch', -1)">−</button>
+            <span id="goalsPerMatch">∞</span>
+            <button aria-label="Mais" onclick="adjustNumber('goalsPerMatch', 1)">+</button>
+          </div>
+        </div>
+        <div class="config-section">
+          <label>Quadras ao mesmo tempo</label>
+          <div class="number-control">
+            <button aria-label="Menos" onclick="adjustNumber('numCourts', -1)">−</button>
+            <span id="numCourts">1</span>
+            <button aria-label="Mais" onclick="adjustNumber('numCourts', 1)">+</button>
+          </div>
         </div>
       </div>
-
-      <div class="config-section">
-        <label>Tempo por jogo (min)</label>
-        <div class="number-control">
-          <button onclick="adjustNumber('gameTime', -1)">−</button>
-          <span id="gameTime">7</span>
-          <button onclick="adjustNumber('gameTime', 1)">+</button>
+      <div class="config-section team-mode">
+        <label id="teamModeLabel">Como ficam os times</label>
+        <div class="segmented" role="radiogroup" aria-labelledby="teamModeLabel">
+          <button type="button" class="team-mode-option active" data-mode="rotativo" role="radio" aria-checked="true" onclick="setTeamMode('rotativo')">Mudam a cada jogo</button>
+          <button type="button" class="team-mode-option" data-mode="fixo" role="radio" aria-checked="false" onclick="setTeamMode('fixo')">Times fixos</button>
         </div>
+        <p id="teamModeHint" class="hint"></p>
+        <div id="teamNamesSection" class="hidden"></div>
       </div>
+    </section>
 
-      <div class="config-section">
-        <label>Gols por partida</label>
-        <div class="number-control">
-          <button onclick="adjustNumber('goalsPerMatch', -1)">−</button>
-          <span id="goalsPerMatch">∞</span>
-          <button onclick="adjustNumber('goalsPerMatch', 1)">+</button>
-        </div>
-      </div>
-
-      <div class="config-section">
-        <label>Jogos simultâneos</label>
-        <div class="number-control">
-          <button onclick="adjustNumber('numCourts', -1)">−</button>
-          <span id="numCourts">1</span>
-          <button onclick="adjustNumber('numCourts', 1)">+</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="teamNamesSection" class="config-section"></div>
-
-    <div class="config-section">
-      <label>Adicionar jogador</label>
+    <section class="card">
+      <h2 class="card-title"><span class="step">2</span>Quem vai jogar</h2>
       <div class="player-input">
-        <input type="text" id="playerName" placeholder="Nome do jogador" onkeydown="if(event.key==='Enter') addPlayer()">
-        <button onclick="addPlayer()">+</button>
+        <input type="text" id="playerName" placeholder="Nome do jogador" enterkeyhint="done" autocomplete="off" onkeydown="if(event.key==='Enter') addPlayer()">
+        <button aria-label="Adicionar jogador" onclick="addPlayer()">+</button>
       </div>
+      <button class="btn-link" onclick="toggleBulkImport()">Colar lista do WhatsApp</button>
+      <div id="bulkImportSection" class="bulk hidden">
+        <textarea id="bulkImportText" class="bulk-textarea" rows="6" placeholder="1. João&#10;2. Pedro ⚽&#10;3. Lucas (goleiro)"></textarea>
+        <p class="hint">Números, emojis e o que estiver entre parênteses saem sozinhos.</p>
+        <button class="btn-primary btn-small" onclick="processBulkImport()">Adicionar todos</button>
+      </div>
+
+      <div class="player-list-header">
+        <span id="playerCount"></span>
+      </div>
+      <div id="playerList" class="player-list"></div>
+      <p class="star-tooltip">Toque num nome para marcar ⭐ craque. Os craques ficam separados em times diferentes.</p>
+
+      <details class="more">
+        <summary>Ordem de chegada</summary>
+        <label class="toggle-option">
+          <input type="checkbox" id="prioritizeArrival" onchange="toggleArrivalPriority(this.checked)">
+          <span>Quem chegou primeiro joga primeiro</span>
+        </label>
+        <div id="mixSliderSection" class="mix-slider-section hidden">
+          <label>Mistura: <span id="mixValueLabel">70%</span></label>
+          <input type="range" id="arrivalMixSlider" min="0" max="100" value="70"
+            oninput="arrivalMixFactor = +this.value; document.getElementById('mixValueLabel').textContent = this.value + '%'; saveState()">
+          <div class="mix-slider-labels"><span>Ordem pura</span><span>Aleatório</span></div>
+        </div>
+      </details>
+    </section>
+
+    <button class="btn-text-danger" onclick="confirmClearAll()">Limpar tudo</button>
+
+    <div class="action-bar">
+      <div id="setupError" class="error-msg"></div>
+      <button class="btn-primary btn-big" onclick="startDraft()"><span class="step step-inv">3</span>Sortear times</button>
     </div>
-
-    <button class="btn-link" onclick="toggleBulkImport()">📋 Importar lista de nomes</button>
-
-    <div id="bulkImportSection" class="config-section hidden">
-      <label>Cole a lista (um nome por linha)</label>
-      <textarea id="bulkImportText" class="bulk-textarea" rows="5" placeholder="João&#10;Maria&#10;Pedro&#10;Ana"></textarea>
-      <button class="btn-primary btn-small" onclick="processBulkImport()">Adicionar todos</button>
-    </div>
-
-    <div class="player-list-header">
-      <span id="playerCount"></span>
-      <p class="star-tooltip">Toque no jogador para marcar como ⭐ estrela. Estrelas são distribuídas entre os times.</p>
-    </div>
-    <div id="playerList" class="player-list"></div>
-
-    <label class="toggle-option">
-      <input type="checkbox" id="prioritizeArrival" onchange="toggleArrivalPriority(this.checked)">
-      <span>Priorizar ordem de chegada</span>
-    </label>
-    <div id="mixSliderSection" class="mix-slider-section hidden">
-      <label>Mistura: <span id="mixValueLabel">70%</span></label>
-      <input type="range" id="arrivalMixSlider" min="0" max="100" value="70"
-        oninput="arrivalMixFactor = +this.value; document.getElementById('mixValueLabel').textContent = this.value + '%'; saveState()">
-      <div class="mix-slider-labels"><span>Ordem pura</span><span>Aleatório</span></div>
-    </div>
-
-    <div id="setupError" class="error-msg"></div>
-    <button class="btn-primary" onclick="startDraft()">Sortear Times</button>
-    <button class="btn-danger" onclick="clearAll()">Limpar Tudo</button>
   </div>
 
   <!-- TELA 2: Times sorteados -->
   <div id="screen-teams" class="screen">
-    <h1>Times Sorteados</h1>
+    <header class="app-bar">
+      <button class="icon-btn" aria-label="Voltar" onclick="goBackToSetup()">‹</button>
+      <div class="brand">Times sorteados</div>
+    </header>
     <div id="teamsDisplay" class="teams-display"></div>
-    <div id="queueDisplay" class="queue-display"></div>
-    <div class="btn-row">
-      <button class="btn-secondary" onclick="goBackToSetup()">Voltar</button>
-      <button class="btn-primary" onclick="startMatch()">Iniciar Jogo</button>
+    <div id="queueDisplay" class="queue-display card"></div>
+    <div class="action-bar two">
+      <button class="btn-secondary" onclick="goBackToSetup()">Refazer</button>
+      <button class="btn-primary btn-big" onclick="startMatch()">Começar o jogo</button>
     </div>
+  </div>
+
+  <!-- TELA AO VIVO: só para quem abre o link -->
+  <div id="screen-live" class="screen wide">
+    <header class="app-bar match-bar">
+      <div class="match-head">
+        <div class="brand"><span class="ball" aria-hidden="true"></span>Fut Shalom <span class="live-badge"><span class="live-dot"></span>ao vivo</span></div>
+        <span class="live-status" id="liveStatus">Carregando…</span>
+      </div>
+      <button class="sound-btn viewer-only" onclick="enableViewerSound()">🔇 Ativar som do apito</button>
+      <div class="match-tabs three" role="tablist">
+        <button class="match-tab active" data-tab="game" role="tab" aria-selected="true" onclick="showLiveTab('game')">Jogos</button>
+        <button class="match-tab" data-tab="history" role="tab" aria-selected="false" onclick="showLiveTab('history')">Histórico</button>
+        <button class="match-tab" data-tab="ranking" role="tab" aria-selected="false" onclick="showLiveTab('ranking')">Ranking</button>
+      </div>
+    </header>
+    <div id="liveContent" class="live-content"></div>
+    <p class="hint center live-foot">Você está vendo o jogo <strong id="liveCode"></strong>. Só quem tem o link de edição pode mudar placar e tempo. Quando o tempo acabar, a tela pisca e toca um apito.</p>
   </div>
 
   <!-- TELA 3: Jogo -->
-  <div id="screen-match" class="screen">
-    <div class="match-tabs">
-      <button class="match-tab active" onclick="showMatchTab('game')">Jogo</button>
-      <button class="match-tab" onclick="showMatchTab('history')">Histórico</button>
+  <div id="screen-match" class="screen wide">
+    <header class="app-bar match-bar">
+      <div class="match-head">
+        <button class="icon-btn owner-only" aria-label="Voltar aos times sorteados" onclick="goBack()">‹</button>
+        <div class="brand"><span class="ball" aria-hidden="true"></span>Fut Shalom</div>
+        <button class="share-btn" onclick="openShareSheet()" aria-label="Compartilhar o jogo"><span class="share-ico" aria-hidden="true">↗</span><span id="shareBtnLabel">Compartilhar</span></button>
+      </div>
+      <div class="match-tabs four" role="tablist">
+        <button class="match-tab active" data-tab="game" role="tab" aria-selected="true" onclick="showMatchTab('game')">Jogos</button>
+        <button class="match-tab" data-tab="queue" role="tab" aria-selected="false" onclick="showMatchTab('queue')">Fila <span class="tab-badge" id="tabBadgeQueue"></span></button>
+        <button class="match-tab" data-tab="history" role="tab" aria-selected="false" onclick="showMatchTab('history')">Histórico <span class="tab-badge" id="tabBadgeHistory"></span></button>
+        <button class="match-tab" data-tab="ranking" role="tab" aria-selected="false" onclick="showMatchTab('ranking')">Ranking</button>
+      </div>
+    </header>
+
+    <!-- Jogos: todas as quadras ao mesmo tempo -->
+    <div id="matchGameView">
+      <div id="liveShare" class="live-share"></div>
+      <div id="courtsBoard" class="courts-board"></div>
+      <button id="nextUp" class="next-up" onclick="showMatchTab('queue')" aria-label="Ver a fila"></button>
+      <div id="courtManagement" class="court-management hidden">
+        <button class="btn-secondary" onclick="addCourt()">＋ Abrir outra quadra</button>
+        <p class="hint center">Tem gente suficiente na fila para mais um jogo ao mesmo tempo.</p>
+      </div>
     </div>
 
-    <div id="matchGameView">
-      <div id="courtTabs" class="court-tabs hidden"></div>
-      <div id="matchTeams" class="match-teams"></div>
-
-      <div id="scoreSection" class="score-section">
-        <div class="score-team">
-          <span class="score-label" id="scoreLabelA">Time A</span>
-          <div class="score-control">
-            <button onclick="adjustGoals('A', -1)">−</button>
-            <span id="goalsA" class="score-value">0</span>
-            <button onclick="adjustGoals('A', 1)">+</button>
-          </div>
-        </div>
-        <span class="score-x">×</span>
-        <div class="score-team">
-          <span class="score-label" id="scoreLabelB">Time B</span>
-          <div class="score-control">
-            <button onclick="adjustGoals('B', -1)">−</button>
-            <span id="goalsB" class="score-value">0</span>
-            <button onclick="adjustGoals('B', 1)">+</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="timer-display">
-        <span id="timer">07:00</span>
-      </div>
-
-      <div class="btn-row">
-        <button id="btnTimer" class="btn-primary" onclick="toggleTimer()">Iniciar</button>
-        <button class="btn-secondary" onclick="resetTimer()">Reiniciar</button>
-      </div>
-
-      <div id="resultSection" class="result-section">
-        <h2>Resultado</h2>
-        <div class="result-buttons">
-          <button class="btn-result" id="btnTeamA" onclick="setResult('A')"></button>
-          <button class="btn-result" id="btnDraw" onclick="setResult('draw')">Empate</button>
-          <button class="btn-result" id="btnTeamB" onclick="setResult('B')"></button>
-        </div>
-      </div>
-
-      <div id="matchQueue" class="match-queue"></div>
-
-      <div id="inactiveSection" class="inactive-section hidden"></div>
-
-      <div class="config-section add-to-queue">
-        <label>Adicionar jogador na fila</label>
+    <!-- Fila, banco, quem chegou e regras -->
+    <div id="matchQueueView" class="hidden">
+      <section class="card add-to-queue">
+        <h2 class="card-title">Chegou mais alguém?</h2>
         <div class="player-input">
-          <label class="star-toggle-inline"><input type="checkbox" id="queuePlayerStar"><span>⭐</span></label>
-          <input type="text" id="queuePlayerName" placeholder="Nome do jogador" onkeydown="if(event.key==='Enter') addPlayerToQueue()">
-          <button onclick="addPlayerToQueue()">+</button>
+          <label class="star-toggle-inline" title="Craque"><input type="checkbox" id="queuePlayerStar"><span>⭐</span></label>
+          <input type="text" id="queuePlayerName" placeholder="Nome (entra no fim da fila)" enterkeyhint="done" autocomplete="off" onkeydown="if(event.key==='Enter') addPlayerToQueue()">
+          <button aria-label="Adicionar na fila" onclick="addPlayerToQueue()">+</button>
         </div>
-      </div>
+      </section>
 
-      <button class="btn-link" onclick="toggleMatchConfig()">⚙ Configurações</button>
+      <section id="matchQueue" class="match-queue card"></section>
+      <section id="inactiveSection" class="inactive-section card hidden"></section>
 
-      <div id="matchConfigSection" class="match-config hidden">
-        <div class="config-section">
-          <label>Jogadores por time</label>
-          <div class="number-control">
-            <button onclick="adjustMatchConfig('matchPlayersPerTeam', -1)">−</button>
-            <span id="matchPlayersPerTeam">6</span>
-            <button onclick="adjustMatchConfig('matchPlayersPerTeam', 1)">+</button>
+      <section class="card">
+        <button class="btn-link" onclick="toggleMatchConfig()">⚙ Mudar regras (jogadores, minutos, gols)</button>
+        <div id="matchConfigSection" class="match-config hidden">
+          <div class="config-grid three">
+            <div class="config-section">
+              <label>Por time</label>
+              <div class="number-control">
+                <button aria-label="Menos" onclick="adjustMatchConfig('matchPlayersPerTeam', -1)">−</button>
+                <span id="matchPlayersPerTeam">6</span>
+                <button aria-label="Mais" onclick="adjustMatchConfig('matchPlayersPerTeam', 1)">+</button>
+              </div>
+            </div>
+            <div class="config-section">
+              <label>Minutos</label>
+              <div class="number-control">
+                <button aria-label="Menos" onclick="adjustMatchConfig('matchGameTime', -1)">−</button>
+                <span id="matchGameTime">7</span>
+                <button aria-label="Mais" onclick="adjustMatchConfig('matchGameTime', 1)">+</button>
+              </div>
+            </div>
+            <div class="config-section">
+              <label>Gols p/ acabar</label>
+              <div class="number-control">
+                <button aria-label="Menos" onclick="adjustMatchConfig('matchGoalsPerMatch', -1)">−</button>
+                <span id="matchGoalsPerMatch">∞</span>
+                <button aria-label="Mais" onclick="adjustMatchConfig('matchGoalsPerMatch', 1)">+</button>
+              </div>
+            </div>
           </div>
+          <p class="hint">Os minutos novos valem para os relógios que ainda não começaram.</p>
+          <button class="btn-primary btn-small" onclick="applyMatchConfig()">Salvar regras</button>
         </div>
-        <div class="config-section">
-          <label>Tempo por jogo (minutos)</label>
-          <div class="number-control">
-            <button onclick="adjustMatchConfig('matchGameTime', -1)">−</button>
-            <span id="matchGameTime">7</span>
-            <button onclick="adjustMatchConfig('matchGameTime', 1)">+</button>
-          </div>
-        </div>
-        <div class="config-section">
-          <label>Gols por partida</label>
-          <div class="number-control">
-            <button onclick="adjustMatchConfig('matchGoalsPerMatch', -1)">−</button>
-            <span id="matchGoalsPerMatch">∞</span>
-            <button onclick="adjustMatchConfig('matchGoalsPerMatch', 1)">+</button>
-          </div>
-        </div>
-        <button class="btn-primary btn-small" onclick="applyMatchConfig()">Salvar</button>
-      </div>
-
-      <div id="courtManagement" class="court-management hidden">
-        <button class="btn-link" onclick="addCourt()">➕ Adicionar Jogo</button>
-        <button class="btn-link btn-link-danger" onclick="removeCourt()">➖ Remover Jogo</button>
-      </div>
-
-      <button class="btn-secondary btn-back-match" onclick="goBack()">Voltar ao Sorteio</button>
+        <button class="btn-link owner-only" onclick="goBack()">‹ Voltar aos times sorteados</button>
+      </section>
     </div>
 
     <div id="matchHistoryView" class="hidden"></div>
+    <div id="matchRankingView" class="hidden"></div>
   </div>
 
-  <!-- Modal: Player Action (long-press) -->
+  <!-- Compartilhar -->
+  <div id="shareModal" class="modal-overlay hidden" onclick="if(event.target===this) closeShareSheet()">
+    <div class="modal-content sheet">
+      <div class="modal-header">
+        <h3>Compartilhar o jogo</h3>
+        <button class="modal-close" aria-label="Fechar" onclick="closeShareSheet()">&times;</button>
+      </div>
+      <div id="shareBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal: ações do jogador (segurar) -->
   <div id="playerActionModal" class="modal-overlay hidden" onclick="if(event.target===this) closePlayerActionModal()">
-    <div class="modal-content">
+    <div class="modal-content sheet">
       <div class="modal-header">
         <h3 id="playerActionTitle"></h3>
-        <button class="modal-close" onclick="closePlayerActionModal()">&times;</button>
+        <button class="modal-close" aria-label="Fechar" onclick="closePlayerActionModal()">&times;</button>
       </div>
       <div id="playerActionList" class="modal-body"></div>
     </div>
   </div>
 
-  <!-- Modal: Result Confirmation -->
+  <!-- Modal: confirmar resultado -->
   <div id="resultConfirmModal" class="modal-overlay hidden" onclick="if(event.target===this) cancelResult()">
-    <div class="modal-content">
+    <div class="modal-content sheet">
       <div class="modal-header">
-        <h3>Confirmar Resultado</h3>
-        <button class="modal-close" onclick="cancelResult()">&times;</button>
+        <h3>Encerrar jogo</h3>
+        <button class="modal-close" aria-label="Fechar" onclick="cancelResult()">&times;</button>
       </div>
       <div id="resultConfirmBody" class="modal-body"></div>
       <div class="modal-footer">
-        <button class="btn-secondary btn-small" onclick="cancelResult()">Cancelar</button>
-        <button class="btn-primary btn-small" onclick="confirmResult()">Confirmar</button>
+        <button class="btn-secondary" onclick="cancelResult()">Voltar ao jogo</button>
+        <button class="btn-primary" onclick="confirmResult()">Registrar e chamar o próximo</button>
       </div>
     </div>
   </div>
 
+  <script src="js/ui.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/state.js"></script>
+  <script src="js/teams.js"></script>
   <script src="js/stars.js"></script>
   <script src="js/setup.js"></script>
   <script src="js/config.js"></script>
   <script src="js/timer.js"></script>
   <script src="js/match.js"></script>
+  <script src="js/ranking.js"></script>
+  <script src="js/live.js"></script>
 </body>
 </html>

@@ -2,6 +2,13 @@
 // state.js — Estado global e persistência
 // ===========================================
 
+// Quem abre o link de edição guarda o jogo à parte, sem mexer no racha deste celular
+const EDIT_CODE = (() => {
+  try { const c = new URLSearchParams(location.search).get('editar'); return c ? c.trim().toUpperCase() : null; } catch (e) { return null; }
+})();
+const STATE_KEY = EDIT_CODE ? 'futEditor_' + EDIT_CODE : 'futDaGalera';
+if (EDIT_CODE) document.documentElement.classList.add('editor-mode');
+
 // Global state (shared across courts)
 let players = [];
 let playersPerTeam = 6;
@@ -37,6 +44,13 @@ let inactivePlayers = [];
 let prioritizeArrival = false;
 let arrivalMixFactor = 70; // 0-100 slider
 
+// Pontos do ranking
+let pointsWin = 3;
+let pointsDraw = 1;
+
+// Todos os jogos encerrados do dia, de todas as quadras (histórico e ranking)
+let gameLog = [];
+
 // --- Court factory ---
 
 function createCourt(index) {
@@ -49,9 +63,12 @@ function createCourt(index) {
     goalsA: 0,
     goalsB: 0,
     matchHistory: [],
-    timerInterval: null,
     timerSeconds: gameTimeMinutes * 60,
-    timerRunning: false
+    timerRunning: false,
+    timerEndsAt: null,   // quando o relógio chega a zero (enquanto corre)
+    startedAt: null,     // quando este jogo da quadra começou
+    endedAt: null,       // quando o tempo acabou (para o aviso de fim de tempo)
+    ended: false
   };
 }
 
@@ -82,20 +99,30 @@ function saveState() {
       goalsB: c.goalsB,
       matchHistory: c.matchHistory,
       timerSeconds: c.timerSeconds,
-      timerRunning: c.timerRunning
+      timerRunning: c.timerRunning,
+      timerEndsAt: c.timerEndsAt,
+      startedAt: c.startedAt,
+      endedAt: c.endedAt || null,
+      ended: c.ended
     })),
     currentScreen: document.querySelector('.screen.active')?.id || 'screen-setup',
     goalsPerMatch,
     courtNames,
     inactivePlayers,
     prioritizeArrival,
-    arrivalMixFactor
+    arrivalMixFactor,
+    teamMode,
+    teamNames,
+    fixedRosters,
+    pointsWin,
+    pointsDraw,
+    gameLog
   };
-  localStorage.setItem('futDaGalera', JSON.stringify(state));
+  store.setItem(STATE_KEY, JSON.stringify(state));
 }
 
 function loadState() {
-  const raw = localStorage.getItem('futDaGalera');
+  const raw = store.getItem(STATE_KEY);
   if (!raw) return false;
 
   try {
@@ -133,6 +160,8 @@ function loadStateV1(state) {
     court.nameB = state.teamNameB || 'Time B';
     court.matchHistory = state.matchHistory || [];
     courts = [court];
+    gameLog = court.matchHistory.map(m => ({ ...m, court: 0, at: null }));
+    applyCourtLabels();
   }
 
   // Update UI
@@ -146,8 +175,8 @@ function loadStateV1(state) {
     renderTeamsScreen();
     const screen = state.currentScreen;
     if (screen === 'screen-match') {
-      renderMatchScreen();
       resetTimerState();
+      renderMatchScreen();
       showScreen('screen-match');
       showMatchTab('game');
     } else {
@@ -174,6 +203,11 @@ function loadStateV2(state) {
   inactivePlayers = state.inactivePlayers || [];
   prioritizeArrival = state.prioritizeArrival || false;
   arrivalMixFactor = state.arrivalMixFactor != null ? state.arrivalMixFactor : 70;
+  teamMode = state.teamMode === 'fixo' ? 'fixo' : 'rotativo';
+  teamNames = state.teamNames || [];
+  fixedRosters = state.fixedRosters || [];
+  pointsWin = state.pointsWin != null ? state.pointsWin : 3;
+  pointsDraw = state.pointsDraw != null ? state.pointsDraw : 1;
 
   // Restore courts
   courts = (state.courts || []).map(c => {
@@ -186,9 +220,32 @@ function loadStateV2(state) {
     court.goalsB = c.goalsB || 0;
     court.matchHistory = c.matchHistory || [];
     court.timerSeconds = c.timerSeconds != null ? c.timerSeconds : gameTimeMinutes * 60;
-    court.timerRunning = false; // Never auto-start timers on load
+    court.startedAt = c.startedAt || null;
+    court.endedAt = c.endedAt || null;
+    court.ended = !!c.ended;
+    // Relógio que estava correndo continua; se acabou com o app fechado, fica como encerrado
+    if (c.timerRunning && c.timerEndsAt) {
+      if (c.timerEndsAt > Date.now()) {
+        court.timerRunning = true;
+        court.timerEndsAt = c.timerEndsAt;
+      } else {
+        court.timerSeconds = 0;
+        court.endedAt = c.timerEndsAt;
+        court.ended = true;
+      }
+    }
     return court;
   });
+
+  // Histórico único; versões antigas guardavam um por quadra
+  if (Array.isArray(state.gameLog)) {
+    gameLog = state.gameLog;
+  } else {
+    gameLog = [];
+    courts.forEach((c, ci) => (c.matchHistory || []).forEach(m => gameLog.push({ ...m, court: ci, at: null })));
+  }
+
+  applyCourtLabels();
 
   // Clamp activeCourtIndex
   if (activeCourtIndex >= courts.length) {
@@ -218,9 +275,9 @@ function loadStateV2(state) {
     const screen = state.currentScreen;
     if (screen === 'screen-match') {
       renderMatchScreen();
-      resetTimerState();
       showScreen('screen-match');
       showMatchTab('game');
+      resumeTimersAfterLoad();
     } else {
       showScreen('screen-teams');
     }
@@ -230,16 +287,13 @@ function loadStateV2(state) {
 
 function clearAll() {
   // Clear all court timers
-  courts.forEach(c => {
-    if (c.timerInterval) {
-      clearInterval(c.timerInterval);
-    }
-  });
+  courts.forEach(c => { c.timerRunning = false; });
 
-  localStorage.removeItem('futDaGalera');
-  localStorage.removeItem('futWaiting');
+  store.removeItem(STATE_KEY);
+  store.removeItem('futWaiting');
   players = [];
   playerQueue = [];
+  gameLog = [];
   courts = [];
   activeCourtIndex = 0;
   numCourts = 1;
@@ -249,9 +303,14 @@ function clearAll() {
   gameTimeMinutes = 7;
   goalsPerMatch = 0;
   courtNames = [];
+  teamMode = 'rotativo';
+  teamNames = [];
+  fixedRosters = [];
   inactivePlayers = [];
   prioritizeArrival = false;
   arrivalMixFactor = 70;
+  pointsWin = 3;
+  pointsDraw = 1;
   document.getElementById('playersPerTeam').textContent = '6';
   document.getElementById('gameTime').textContent = '7';
   const numCourtsEl = document.getElementById('numCourts');
@@ -267,6 +326,7 @@ function clearAll() {
   const mixLabel = document.getElementById('mixValueLabel');
   if (mixLabel) mixLabel.textContent = '70%';
   renderPlayerList();
+  renderTeamNameInputs();
   clearError();
   showScreen('screen-setup');
 }
@@ -274,4 +334,5 @@ function clearAll() {
 // --- Init ---
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
+  renderTeamNameInputs();
 });

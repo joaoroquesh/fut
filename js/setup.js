@@ -32,7 +32,7 @@ function renderPlayerList() {
     const cls = isStar ? 'player-tag player-star' : 'player-tag';
     return `<div class="${cls}" onclick="toggleStar('${escapeJs(p)}')">
       <span>${isStar ? '⭐ ' : ''}${escapeHtml(p)}</span>
-      <span class="remove" onclick="event.stopPropagation(); removePlayer('${escapeJs(p)}')">&times;</span>
+      <button class="remove" aria-label="Remover ${escapeHtml(p)}" onclick="event.stopPropagation(); removePlayer('${escapeJs(p)}')">&times;</button>
     </div>`;
   }).join('');
 
@@ -63,6 +63,12 @@ function renderPlayerList() {
     } else {
       countEl.textContent = '';
     }
+  }
+
+  // No modo de times fixos, a quantidade de nomes acompanha os jogadores
+  if (typeof isFixedMode === 'function' && isFixedMode()) {
+    const shown = document.querySelectorAll('#teamNamesSection .team-name-input').length;
+    if (shown !== plannedTeamCount()) renderTeamNameInputs();
   }
 }
 
@@ -122,6 +128,8 @@ function startDraft() {
     return;
   }
 
+  if (!validateTeamNames()) return;
+
   // Use balanced distribution across ALL teams (including queue teams)
   const mix = prioritizeArrival ? arrivalMixFactor / 100 : -1;
   const { teams, remaining } = balancedDistribute([...players], starPlayers, playersPerTeam, mix);
@@ -131,18 +139,26 @@ function startDraft() {
     return;
   }
 
+  // Histórico e ranking valem para o dia: um sorteio novo horas depois começa do zero
+  const lastGame = gameLog.length ? gameLog[gameLog.length - 1].at : null;
+  if (lastGame && Date.now() - lastGame > 10 * 3600 * 1000) gameLog = [];
+
   // Create courts
   courts = [];
   for (let i = 0; i < numCourts; i++) {
     const court = createCourt(i);
     court.teamA = teams[i * 2];
     court.teamB = teams[i * 2 + 1];
-    if (courtNames[i]) {
-      court.nameA = courtNames[i].nameA;
-      court.nameB = courtNames[i].nameB;
-    }
     courts.push(court);
   }
+
+  // Times fixos ganham nome; times rotativos ficam só com a cor do lado
+  if (isFixedMode()) {
+    buildFixedRosters(teams);
+  } else {
+    fixedRosters = [];
+  }
+  applyCourtLabels();
 
   // Queue: remaining virtual teams flattened + leftover players
   playerQueue = [...teams.slice(numCourts * 2).flat(), ...remaining];
@@ -163,52 +179,25 @@ function renderTeamsScreen() {
     if (courts.length > 1) {
       html += `<div class="court-heading">Quadra ${i + 1}</div>`;
     }
-    html += renderTeamCard(court.nameA, court.teamA);
-    html += renderTeamCard(court.nameB, court.teamB);
+    html += '<div class="teams-pair">';
+    html += renderTeamCard(court.nameA, court.teamA, 'a');
+    html += renderTeamCard(court.nameB, court.teamB, 'b');
+    html += '</div>';
   });
 
   container.innerHTML = html;
 
   const queueContainer = document.getElementById('queueDisplay');
   if (playerQueue.length > 0) {
-    let qhtml = '<h3>Fila de espera</h3><div class="queue-list">';
-    playerQueue.forEach((p, i) => {
-      const isNext = i < playersPerTeam;
+    let qhtml = `<h3>Fila de espera <span class="count">${playerQueue.length}</span></h3>`;
+    qhtml += renderQueueGroups((p, i) => {
       const isStar = starPlayers.includes(p);
-      const cls = isNext ? 'queue-player-item queue-next' : 'queue-player-item';
-      qhtml += `<div class="${cls}">${i + 1}. ${isStar ? '⭐ ' : ''}${escapeHtml(p)}</div>`;
+      return `<div class="queue-player-item"><span class="queue-player-pos">${i + 1}</span><span class="qname">${isStar ? '⭐ ' : ''}${escapeHtml(p)}</span></div>`;
     });
-    qhtml += '</div>';
     queueContainer.innerHTML = qhtml;
   } else {
     queueContainer.innerHTML = '';
   }
-}
-
-// --- Team Names ---
-
-function renderTeamNameInputs() {
-  const section = document.getElementById('teamNamesSection');
-  if (!section) return;
-  // Ensure courtNames has right number of entries
-  while (courtNames.length < numCourts) {
-    courtNames.push({ nameA: 'Time A', nameB: 'Time B' });
-  }
-  courtNames.length = numCourts;
-
-  let html = '<label>Nomes dos times</label>';
-  courtNames.forEach((cn, i) => {
-    const prefix = numCourts > 1 ? `Quadra ${i + 1}: ` : '';
-    html += `<div class="team-name-row">
-      ${prefix ? `<span class="team-name-prefix">${prefix}</span>` : ''}
-      <input type="text" class="team-name-input" value="${escapeHtml(cn.nameA)}" placeholder="Time A"
-        onchange="courtNames[${i}].nameA = this.value.trim() || 'Time A'; saveState()">
-      <span class="team-name-vs">vs</span>
-      <input type="text" class="team-name-input" value="${escapeHtml(cn.nameB)}" placeholder="Time B"
-        onchange="courtNames[${i}].nameB = this.value.trim() || 'Time B'; saveState()">
-    </div>`;
-  });
-  section.innerHTML = html;
 }
 
 // --- Arrival Priority ---
@@ -219,14 +208,34 @@ function toggleArrivalPriority(checked) {
   saveState();
 }
 
-function renderTeamCard(title, teamPlayers) {
+// Agrupa a fila em blocos do tamanho de um time, com um rótulo em cada bloco
+function queueGroupLabel(g, size, chunk) {
+  if (size < playersPerTeam) return `Esperando completar (${size}/${playersPerTeam})`;
+  const name = isFixedMode() ? rosterNameFor(chunk) : null;
+  if (name) return g === 0 ? `Próximo · ${escapeHtml(name)}` : escapeHtml(name);
+  return g === 0 ? 'Próximo time' : `${g + 1}º time da fila`;
+}
+
+function renderQueueGroups(itemHtml) {
+  let html = '';
+  for (let start = 0, g = 0; start < playerQueue.length; start += playersPerTeam, g++) {
+    const chunk = playerQueue.slice(start, start + playersPerTeam);
+    html += `<div class="queue-group${g === 0 ? ' is-next' : ''}">
+      <div class="queue-group-label">${queueGroupLabel(g, chunk.length, chunk)}</div>
+      ${chunk.map((p, k) => itemHtml(p, start + k)).join('')}
+    </div>`;
+  }
+  return html;
+}
+
+function renderTeamCard(title, teamPlayers, side) {
   return `
-    <div class="team-card">
-      <h3>${escapeHtml(title)}</h3>
+    <div class="team-card side-${side || 'a'}">
+      <h3><span class="team-dot"></span>${escapeHtml(title)}</h3>
       <div class="players">
         ${teamPlayers.map(p => {
           const isStar = starPlayers.includes(p);
-          return `<span>${isStar ? '⭐ ' : ''}${escapeHtml(p)}</span>`;
+          return `<span class="${isStar ? 'is-star' : ''}">${isStar ? '⭐ ' : ''}${escapeHtml(p)}</span>`;
         }).join('')}
       </div>
     </div>
