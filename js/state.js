@@ -53,6 +53,8 @@ let gameLog = [];
 
 // Etapa 1: pagamento, lista aberta pelo link e o que foi feito por quem só tem o link de ver
 let payOn = true;            // controlar quem pagou
+let pricePerson = 15;        // quanto cada um paga (R$)
+let priceHour = 0;           // quanto custa a hora de uma quadra (R$); 0 = não informado
 let payments = {};           // nome -> 'aconfirmar' | 'pago' (sem nada = não pagou)
 let listOpen = true;         // quem tem o link de ver pode entrar na lista
 let linkActions = [];        // [{ id, tipo, nome, quem, at, undone, ignorado, prev }]
@@ -126,6 +128,8 @@ function serializeState() {
     pointsDraw,
     gameLog,
     payOn,
+    pricePerson,
+    priceHour,
     payments,
     listOpen,
     linkActions,
@@ -226,6 +230,8 @@ function loadStateV2(state) {
   pointsWin = state.pointsWin != null ? state.pointsWin : 3;
   pointsDraw = state.pointsDraw != null ? state.pointsDraw : 1;
   payOn = state.payOn !== false;
+  if (state.pricePerson != null) pricePerson = state.pricePerson;
+  if (state.priceHour != null) priceHour = state.priceHour;
   payments = state.payments || {};
   listOpen = state.listOpen !== false;
   linkActions = state.linkActions || [];
@@ -292,6 +298,7 @@ function loadStateV2(state) {
   if (mixLabel) mixLabel.textContent = arrivalMixFactor + '%';
   const payEl = document.getElementById('payOn');
   if (payEl) payEl.checked = payOn;
+  if (typeof syncPriceInputs === 'function') syncPriceInputs();
   if (typeof renderTeamNameInputs === 'function') renderTeamNameInputs();
   renderPlayerList();
 
@@ -345,6 +352,7 @@ function clearAll() {
   gameStarted = false;
   const payEl = document.getElementById('payOn');
   if (payEl) payEl.checked = true;
+  if (typeof syncPriceInputs === 'function') syncPriceInputs();
   document.getElementById('playersPerTeam').textContent = '6';
   document.getElementById('gameTime').textContent = '7';
   const numCourtsEl = document.getElementById('numCourts');

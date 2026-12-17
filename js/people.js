@@ -73,6 +73,7 @@ function goStep(n) {
 function syncSetupInputs() {
   const payEl = document.getElementById('payOn');
   if (payEl) payEl.checked = payOn;
+  syncPriceInputs();
 }
 
 function renderSteppers() {
@@ -145,8 +146,90 @@ async function redrawTeams() {
 
 function setPayOn(v) {
   payOn = !!v;
+  syncPriceInputs();
   renderPlayerList();
   saveState();
+}
+
+// ---------- Conta da quadra ----------
+
+function parseMoney(v) {
+  const t = String(v == null ? '' : v).replace(/[^0-9,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  const n = parseFloat(t);
+  return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+function fmtMoney(n) {
+  const cents = Math.round(n * 100);
+  return 'R$ ' + (cents % 100 ? (cents / 100).toFixed(2).replace('.', ',') : String(cents / 100));
+}
+
+function moneyInputText(n) { return n ? String(n).replace('.', ',') : ''; }
+
+function syncPriceInputs() {
+  const sec = document.getElementById('priceSection');
+  const hint = document.getElementById('priceHint');
+  if (sec) sec.classList.toggle('hidden', !payOn);
+  if (hint) hint.classList.toggle('hidden', !payOn);
+  const a = document.getElementById('pricePerson');
+  const b = document.getElementById('priceHour');
+  if (a && document.activeElement !== a) a.value = moneyInputText(pricePerson);
+  if (b && document.activeElement !== b) b.value = moneyInputText(priceHour);
+}
+
+function setPrices(typing) {
+  const a = document.getElementById('pricePerson');
+  const b = document.getElementById('priceHour');
+  if (a) pricePerson = parseMoney(a.value);
+  if (b) priceHour = parseMoney(b.value);
+  if (!typing) syncPriceInputs();
+  renderPayMath();
+  saveState();
+}
+
+// Tempo em blocos de meia hora: 3 -> "1h30"
+function fmtBlocks(b) {
+  const h = Math.floor(b / 2), m = b % 2 ? '30' : '';
+  if (!h) return '30 min';
+  return h + 'h' + m;
+}
+
+// Quanto tempo o dinheiro de N pagantes paga em X quadras
+function courtTime(payers, courtsN) {
+  const money = payers * pricePerson;
+  const half = priceHour * courtsN / 2;          // meia hora em X quadras
+  const blocks = Math.floor(money / half + 1e-9);
+  const next = (blocks + 1) * half;              // quanto custa a próxima meia hora
+  const need = Math.max(0, Math.ceil(next / pricePerson - 1e-9) - payers);
+  return { money, blocks, nextBlocks: blocks + 1, need, sobra: money - blocks * half };
+}
+
+function payMathHtml() {
+  if (!payOn || !pricePerson || !priceHour) return '';
+  const c = payCounts();
+  const row = (n, payers) => {
+    const t = courtTime(payers, n);
+    const label = n === 1 ? '1 quadra' : n + ' quadras';
+    const val = t.blocks ? fmtBlocks(t.blocks) : 'ainda não dá';
+    const next = `com mais ${t.need}, dá ${fmtBlocks(t.nextBlocks)}`;
+    return `<div class="pm-row"><span class="pm-l">${label}</span><span class="pm-v">${val}</span><span class="pm-n">${next}</span></div>`;
+  };
+  const rows = payers => [1, 2].map(n => row(n, payers)).join('');
+  const head = c.pago
+    ? `<b>${fmtMoney(c.pago * pricePerson)}</b> de ${c.pago} pagamento${c.pago === 1 ? '' : 's'} confirmado${c.pago === 1 ? '' : 's'} paga:`
+    : 'Ninguém com pagamento confirmado ainda.';
+  let html = `<div class="pm-head">${head}</div>${rows(c.pago)}`;
+  if (c.wait) {
+    const tot = c.pago + c.wait;
+    html += `<details class="pm-more"><summary>Contando ${c.wait === 1 ? 'quem' : 'os ' + c.wait + ' que'} ainda falta confirmar (${fmtMoney(tot * pricePerson)})</summary>${rows(tot)}</details>`;
+  }
+  html += `<p class="pm-foot">Cada um paga ${fmtMoney(pricePerson)}, a hora da quadra é ${fmtMoney(priceHour)}. <button class="btn-link inline" onclick="goStep(1)">Mudar</button></p>`;
+  return html;
+}
+
+function renderPayMath() {
+  const html = payMathHtml();
+  document.querySelectorAll('.pay-math').forEach(el => { el.innerHTML = html; });
 }
 
 function payState(name) { return payments[name] || 'none'; }
@@ -199,6 +282,7 @@ function renderPayCard() {
   const row = p => `<div class="prow compact"><button class="pname" onclick="openListPlayerMenu('${escapeJs(p)}')"><span class="pname-text">${escapeHtml(p)}</span></button>${payPillHtml(p)}</div>`;
   box.innerHTML = `<h3>Pagamento</h3>
     <div class="pay-summary">${paySummaryHtml()}</div>
+    <div class="pay-math">${payMathHtml()}</div>
     ${open.map(row).join('') || '<p class="hint">Todo mundo pagou.</p>'}
     ${paid.length ? `<details class="more"><summary>Já pagaram (${paid.length})</summary>${paid.map(row).join('')}</details>` : ''}`;
 }
@@ -404,3 +488,5 @@ function applyPedidos(pedidos) {
   if (linkActions.length > 120) linkActions = linkActions.slice(-120);
   return changed;
 }
+
+document.addEventListener('DOMContentLoaded', () => { syncPriceInputs(); renderPayMath(); });

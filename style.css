@@ -861,3 +861,21 @@ body.editor .editor-only, .editor-mode .editor-only { display: block; }
   padding: 12px 14px; font-size: 1rem; line-height: 1.35;
 }
 .court-next strong { color: var(--orange); }
+
+/* ---------- Conta da quadra ---------- */
+.price-grid { margin-top: 8px; }
+.money-input { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.money-input:focus-within { border-color: var(--orange); }
+.money-input span { color: var(--muted); font-weight: 700; }
+.money-input input { flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; color: inherit; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; outline: none; }
+.pay-math { margin: 10px 0 4px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.pay-math:empty { display: none; }
+.pm-head { font-size: .9rem; margin-bottom: 6px; }
+.pm-head b { color: var(--green); font-size: 1.05rem; }
+.pm-row { display: grid; grid-template-columns: 5.5rem auto 1fr; align-items: baseline; gap: 10px; padding: 6px 0; }
+.pm-l { color: var(--muted); font-size: .85rem; font-weight: 600; }
+.pm-v { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pm-n { text-align: right; color: var(--muted); font-size: .8rem; }
+.pm-more { margin-top: 4px; }
+.pm-more summary { color: var(--gold); font-size: .85rem; font-weight: 600; cursor: pointer; padding: 6px 0; }
+.pm-foot { margin: 8px 0 0; color: var(--muted); font-size: .8rem; }

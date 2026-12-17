@@ -68,6 +68,17 @@
         <input type="checkbox" id="payOn" onchange="setPayOn(this.checked)" checked>
         <span>Controlar quem pagou</span>
       </label>
+      <div id="priceSection" class="config-grid price-grid">
+        <div class="config-section">
+          <label for="pricePerson">Cada um paga</label>
+          <div class="money-input"><span>R$</span><input type="text" id="pricePerson" inputmode="decimal" placeholder="15" autocomplete="off" onchange="setPrices()" oninput="setPrices(true)"></div>
+        </div>
+        <div class="config-section">
+          <label for="priceHour">Hora da quadra</label>
+          <div class="money-input"><span>R$</span><input type="text" id="priceHour" inputmode="decimal" placeholder="140" autocomplete="off" onchange="setPrices()" oninput="setPrices(true)"></div>
+        </div>
+      </div>
+      <p id="priceHint" class="hint">Com esses valores, a lista mostra quantas horas de quadra o dinheiro já paga.</p>
     </section>
 
     <button class="btn-text-danger owner-only" onclick="confirmClearAll()">Começar um racha novo</button>
@@ -104,6 +115,7 @@
         <span id="playerCount"></span>
       </div>
       <div id="paySummary" class="pay-summary"></div>
+      <div id="payMath" class="pay-math"></div>
       <div id="playerList" class="plist"></div>
       <p class="star-tooltip">Toque num nome para marcar ⭐ craque (os craques ficam em times diferentes). Toque em ⋯ para corrigir o nome ou tirar da lista.</p>
 

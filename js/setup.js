@@ -74,6 +74,7 @@ function renderPlayerList() {
 
   const sum = document.getElementById('paySummary');
   if (sum) sum.innerHTML = payOn && players.length ? paySummaryHtml() : '';
+  if (typeof renderPayMath === 'function') renderPayMath();
 
   // Update player count with team math
   const countEl = document.getElementById('playerCount');

@@ -288,6 +288,8 @@ function buildLiveSnapshot(logMax = LIVE_LOG_MAX) {
       fixedRosters,
       gameStarted,
       payOn,
+      pricePerson,
+      priceHour,
       payments,
       listOpen,
       linkActions: linkActions.slice(-60),
@@ -494,6 +496,8 @@ function applyRemoteState(raw) {
     fixedRosters = f.fixedRosters || [];
     if (f.payOn != null) payOn = f.payOn !== false;
     if (f.payments) payments = f.payments;
+    if (f.pricePerson != null) pricePerson = f.pricePerson;
+    if (f.priceHour != null) priceHour = f.priceHour;
     if (f.listOpen != null) listOpen = f.listOpen !== false;
     if (Array.isArray(f.linkActions)) linkActions = f.linkActions;
     if (f.pedidoSeq != null) pedidoSeq = Math.max(f.pedidoSeq, 0);
