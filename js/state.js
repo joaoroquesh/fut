@@ -342,7 +342,6 @@ function clearAll() {
   payments = {};
   listOpen = true;
   linkActions = [];
-  pedidoSeq = 0;
   gameStarted = false;
   const payEl = document.getElementById('payOn');
   if (payEl) payEl.checked = true;
