@@ -14,6 +14,7 @@ function startMatch() {
   activeCourtIndex = 0;
   swapSource = null;
   courtPlayersOpen = {};
+  gameStarted = true;
   renderMatchScreen();
   showScreen('screen-match');
   showMatchTab('game');
@@ -32,6 +33,7 @@ async function goBack() {
 
 function goBackToSetup() {
   draftStarted = false;
+  gameStarted = false;
   saveState();
   showScreen('screen-setup');
 }
@@ -95,7 +97,7 @@ function courtCardHtml(c, ci, opts = {}) {
 
   const player = (name, team, i) => {
     const star = stars.includes(name) ? '⭐ ' : '';
-    if (ro) return `<span class="player-swap">${star}${escapeHtml(name)}</span>`;
+    if (ro) return `<span class="player-swap${opts.me && opts.me === name ? ' is-me' : ''}">${star}${escapeHtml(name)}</span>`;
     return `<span class="player-swap${sel(team, i) ? ' selected' : ''}"
       onclick="selectPlayerForSwap(${ci}, '${team}', ${i})"
       onmousedown="startLongPress(${ci}, '${team}', ${i})" onmouseup="cancelLongPress()" onmouseleave="cancelLongPress()"
@@ -301,6 +303,7 @@ function renderMatchScreen() {
   if (currentMatchTab === 'ranking') renderRanking();
   if (timerTicker === null && courts.some(c => c.timerRunning)) ensureTicker();
   renderTimeUpBar();
+  if (typeof renderPayCard === 'function') { renderPayCard(); renderLinkLog(); }
 }
 
 function renderQueueDisplay() {
@@ -537,6 +540,7 @@ function renameEverywhere(oldName, newName) {
     m.playersB = (m.playersB || []).map(p => p === oldName ? newName : p);
   });
   fixedRosters.forEach(r => { r.players = (r.players || []).map(p => p === oldName ? newName : p); });
+  if (payments[oldName]) { payments[newName] = payments[oldName]; delete payments[oldName]; }
 }
 
 async function askNewName(oldName) {

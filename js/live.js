@@ -1,16 +1,18 @@
 // ===========================================
 // live.js — Link ao vivo
-// Quem cria o jogo tem dois links para mandar:
-//   ?ver=CODIGO              só assiste
-//   ?editar=CODIGO#k=CHAVE   também edita (fila, gols, tempo, regras),
-//                            mas não volta nem resorteia os times
-// Todos os celulares que editam mandam o jogo inteiro e buscam o que os
-// outros mudaram a cada poucos segundos. Vale a última mudança gravada.
+// Três links, sem login:
+//   ?ver=CODIGO              a galera: vê o jogo, entra na lista com o próprio
+//                            nome, diz "sou eu" e avisa que pagou
+//   ?editar=CODIGO#k=CHAVE   quem ajuda: mexe em tudo, menos sortear os times
+//   ?dono=CODIGO#k=CHAVE     quem criou: abre o jogo em outro celular
+// Quem edita manda o jogo inteiro e busca o que os outros mudaram a cada
+// poucos segundos. Vale a última mudança gravada. O que chega pelo link de
+// ver vira um pedido, aplicado uma vez só por quem organiza.
 // ===========================================
 
 const LIVE_API = 'https://fut-ao-vivo.roquedev.workers.dev';
 
-let liveSession = null;    // { codigo, chave } de quem organiza ou edita
+let liveSession = null;    // { codigo, chave, chaveEdicao } de quem organiza ou edita
 let liveRole = null;       // 'owner' | 'editor' | 'viewer'
 let livePushTimer = null;
 let liveLastPush = 0;
@@ -35,6 +37,8 @@ function liveEditorCode() { return typeof EDIT_CODE !== 'undefined' ? EDIT_CODE 
 function liveBase() { return `${location.origin}${location.pathname}`; }
 function liveLink(codigo) { return `${liveBase()}?ver=${codigo}`; }
 function liveEditLink(codigo, chave) { return `${liveBase()}?editar=${codigo}#k=${chave}`; }
+function liveOwnerLink(codigo, chave) { return `${liveBase()}?dono=${codigo}#k=${chave}`; }
+function liveEditKey() { return liveSession ? (liveSession.chaveEdicao || liveSession.chave) : null; }
 
 function liveClientId() {
   const k = 'futAparelho_' + (liveRole || 'x');
@@ -69,22 +73,25 @@ function loadLiveSession() {
 
 async function startLiveShare() {
   if (!liveAvailable()) { uiAlert('O link ao vivo ainda não está ligado nesta versão.'); return; }
-  const btn = document.getElementById('btnCreateLive');
-  if (btn) { btn.disabled = true; btn.textContent = 'Criando o link…'; }
+  const btns = ['btnCreateLive', 'btnCreateLiveList'].map(id => document.getElementById(id)).filter(Boolean);
+  btns.forEach(b => { b.disabled = true; b.textContent = 'Criando o link…'; });
   try {
     const res = await fetch(`${LIVE_API}/jogos`, { method: 'POST' });
     if (!res.ok) throw new Error(res.status);
-    liveSession = await res.json();
+    const d = await res.json();
+    liveSession = { codigo: d.codigo, chave: d.chave, chaveEdicao: d.chaveEdicao || null };
     liveRole = 'owner';
     liveLastSeen = 0;
+    pedidoSeq = 0;   // link novo: os pedidos começam do zero
     store.setItem('futAoVivo', JSON.stringify(liveSession));
     renderLiveShare();
     renderShareSheet();
+    renderListExtras();
     liveDirty = true;
     await livePushNow();
     startLiveSync();
   } catch (e) {
-    if (btn) { btn.disabled = false; btn.textContent = 'Criar link do jogo'; }
+    btns.forEach(b => { b.disabled = false; b.textContent = b.id === 'btnCreateLiveList' ? 'Criar link da lista' : 'Criar link do jogo'; });
     uiAlert('Não consegui criar o link agora. Confira a internet e tente de novo.');
   }
 }
@@ -99,6 +106,7 @@ async function stopLiveShare() {
   store.removeItem('futAoVivo');
   renderLiveShare();
   renderShareSheet();
+  renderListExtras();
 }
 
 async function copyText(text, okMsg) {
@@ -118,9 +126,29 @@ async function shareText(url, title, text, okMsg) {
 }
 
 function copyLiveLink() { if (liveSession) copyText(liveLink(liveSession.codigo), 'Link copiado. É só colar no grupo.'); }
-function sendLiveLink() { if (liveSession) shareText(liveLink(liveSession.codigo), 'Fut Shalom ao vivo', 'Acompanhe o racha ao vivo:', 'Link copiado. É só colar no grupo.'); }
-function copyEditLink() { if (liveSession) copyText(liveEditLink(liveSession.codigo, liveSession.chave), 'Link de edição copiado. Mande só para quem vai ajudar.'); }
-function sendEditLink() { if (liveSession) shareText(liveEditLink(liveSession.codigo, liveSession.chave), 'Fut Shalom: ajudar a marcar o jogo', 'Com este link você marca gols, mexe no tempo e na fila do racha:', 'Link de edição copiado. Mande só para quem vai ajudar.'); }
+function sendLiveLink() { if (liveSession) shareText(liveLink(liveSession.codigo), 'Fut Shalom', 'Racha no Fut Shalom: coloque seu nome na lista e acompanhe o jogo ao vivo:', 'Link copiado. É só colar no grupo.'); }
+function sendLiveLinkText() { return 'Racha no Fut Shalom: coloque seu nome na lista e acompanhe o jogo ao vivo:'; }
+function copyEditLink() { if (liveSession) copyText(liveEditLink(liveSession.codigo, liveEditKey()), 'Link de edição copiado. Mande só para quem vai ajudar.'); }
+function sendEditLink() { if (liveSession) shareText(liveEditLink(liveSession.codigo, liveEditKey()), 'Fut Shalom: ajudar a organizar', 'Com este link você ajuda a organizar o racha: lista, pagamento, gols, tempo e fila.', 'Link de edição copiado. Mande só para quem vai ajudar.'); }
+function sendOwnerLink() { if (liveSession && liveRole === 'owner') shareText(liveOwnerLink(liveSession.codigo, liveSession.chave), 'Fut Shalom: meu link de dono', 'Meu link de dono do racha. Não mande para ninguém.', 'Link de dono copiado. Guarde com você.'); }
+
+// Troca o link de edição: o antigo para de funcionar na hora
+async function regenEditLink() {
+  if (!liveSession || liveRole !== 'owner') return;
+  if (!await uiConfirm('Trocar o link de edição? Quem está com o link antigo deixa de conseguir mexer no jogo. Depois é só mandar o link novo para quem vai continuar ajudando.', { okText: 'Trocar o link' })) return;
+  try {
+    const res = await fetch(`${LIVE_API}/jogos/${liveSession.codigo}/edicao`, { method: 'POST', headers: { 'Authorization': `Bearer ${liveSession.chave}` } });
+    if (!res.ok) throw new Error(res.status);
+    const d = await res.json();
+    liveSession.chaveEdicao = d.chaveEdicao;
+    if (d.chave) liveSession.chave = d.chave;
+    store.setItem('futAoVivo', JSON.stringify(liveSession));
+    renderShareSheet();
+    uiToast('Link de edição novo criado. O antigo parou de funcionar.');
+  } catch (e) {
+    uiAlert('Não consegui trocar o link agora. Confira a internet e tente de novo.');
+  }
+}
 
 function openShareSheet() {
   renderShareSheet();
@@ -135,10 +163,10 @@ function renderShareSheet() {
   if (!body) return;
   if (liveRole === 'editor' && liveSession) {
     body.innerHTML = `
-      <p class="share-on"><span class="live-dot"></span>Você está editando o jogo <strong>${escapeHtml(liveSession.codigo)}</strong></p>
-      <p>Pode marcar gols, mexer no tempo, colocar gente na fila e mudar as regras. Voltar e resortear os times só quem criou o jogo.</p>
-      <h4 class="share-sub">Link para assistir</h4>
-      <div class="share-link" aria-label="Link para assistir">${escapeHtml(liveLink(liveSession.codigo))}</div>
+      <p class="share-on"><span class="live-dot"></span>Você está ajudando a organizar o jogo <strong>${escapeHtml(liveSession.codigo)}</strong></p>
+      <p>Pode mexer na lista, no pagamento, nos gols, no tempo, na fila e nas regras. Sortear os times só quem criou o jogo.</p>
+      <h4 class="share-sub">Link para a galera</h4>
+      <div class="share-link" aria-label="Link para a galera">${escapeHtml(liveLink(liveSession.codigo))}</div>
       <div class="btn-row">
         <button class="btn-primary" onclick="sendLiveLink()">Enviar link</button>
         <button class="btn-secondary" onclick="copyLiveLink()">Copiar</button>
@@ -147,43 +175,48 @@ function renderShareSheet() {
   }
   if (!liveSession) {
     body.innerHTML = `
-      <p>Crie um link e mande no grupo. Quem abrir vê, ao vivo e sem precisar instalar nada:</p>
+      <p>Crie um link e mande no grupo. Quem abrir, sem instalar nada:</p>
       <ul class="share-list">
-        <li>as quadras com o tempo e o placar de cada uma</li>
-        <li>a fila e quem entra no próximo jogo</li>
-        <li>o histórico de todos os jogos e o ranking do dia</li>
+        <li>coloca o próprio nome na lista e avisa que pagou</li>
+        <li>vê as quadras com o tempo e o placar</li>
+        <li>vê quando é a vez dele e quem entra no próximo jogo</li>
       </ul>
-      <p class="hint">Junto vem um segundo link, só para quem vai te ajudar a marcar gols, o tempo e a fila. Voltar e resortear os times continua só com você.</p>
+      <p class="hint">Junto vem um link só para quem vai te ajudar a organizar. Sortear os times continua só com você.</p>
       <button id="btnCreateLive" class="btn-primary btn-big" onclick="startLiveShare()">Criar link do jogo</button>`;
     return;
   }
   body.innerHTML = `
-    <p class="share-on"><span class="live-dot"></span>Compartilhando ao vivo · código <strong>${escapeHtml(liveSession.codigo)}</strong></p>
-    <h4 class="share-sub">Para assistir</h4>
-    <p class="hint">Para o grupo todo. Quem abre só vê.</p>
-    <div class="share-link" aria-label="Link para assistir">${escapeHtml(liveLink(liveSession.codigo))}</div>
+    <p class="share-on"><span class="live-dot"></span>Compartilhando · código <strong>${escapeHtml(liveSession.codigo)}</strong></p>
+    <h4 class="share-sub">Para a galera</h4>
+    <p class="hint">Quem abre vê o jogo, entra na lista com o próprio nome e avisa que pagou. Você confirma o pagamento.</p>
+    <div class="share-link" aria-label="Link para a galera">${escapeHtml(liveLink(liveSession.codigo))}</div>
     <div class="btn-row">
       <button class="btn-primary" onclick="sendLiveLink()">Enviar link</button>
       <button class="btn-secondary" onclick="copyLiveLink()">Copiar</button>
     </div>
-    <h4 class="share-sub">Para editar</h4>
-    <p class="hint">Só para quem vai te ajudar. Com ele a pessoa coloca gente na fila, marca gol, começa, pausa e reinicia o tempo e muda as regras. Voltar e resortear os times continua só com você.</p>
-    <div class="share-link edit" aria-label="Link de edição">${escapeHtml(liveEditLink(liveSession.codigo, liveSession.chave))}</div>
+    <h4 class="share-sub">Para quem ajuda a organizar</h4>
+    <p class="hint">Com ele a pessoa mexe na lista, no pagamento, nos gols, no tempo e na fila, em vários celulares ao mesmo tempo. Sortear os times continua só com você.</p>
+    <div class="share-link edit" aria-label="Link de edição">${escapeHtml(liveEditLink(liveSession.codigo, liveEditKey()))}</div>
     <div class="btn-row">
       <button class="btn-secondary" onclick="sendEditLink()">Enviar link de edição</button>
       <button class="btn-secondary" onclick="copyEditLink()">Copiar</button>
     </div>
+    <button class="btn-link" onclick="regenEditLink()">Trocar o link de edição (o antigo para de funcionar)</button>
+    <h4 class="share-sub">Seu link de dono</h4>
+    <p class="hint">Abre o jogo como dono em outro celular, se este acabar a bateria. Mande para você mesmo no WhatsApp e não passe para ninguém.</p>
+    <button class="btn-secondary" onclick="sendOwnerLink()">Mandar para mim</button>
     <p class="hint">Os links funcionam por 2 dias depois da última mudança.</p>
     <button class="btn-link btn-link-danger" onclick="stopLiveShare()">Parar de compartilhar</button>`;
 }
 
 // Faixa no topo da aba Jogos e rótulo do botão do cabeçalho
 function renderLiveShare() {
-  const label = document.getElementById('shareBtnLabel');
-  const btn = label ? label.closest('.share-btn') : null;
   const editing = liveRole === 'editor' && liveSession;
-  if (label) label.textContent = editing ? 'Editando' : liveSession ? 'Ao vivo' : 'Compartilhar';
-  if (btn) btn.classList.toggle('on', !!liveSession);
+  document.querySelectorAll('#shareBtnLabel, .share-label').forEach(label => {
+    label.textContent = editing ? 'Editando' : liveSession ? 'Ao vivo' : 'Compartilhar';
+    const btn = label.closest('.share-btn');
+    if (btn) btn.classList.toggle('on', !!liveSession);
+  });
   const box = document.getElementById('liveShare');
   if (!box) return;
   if (editing) {
@@ -219,7 +252,8 @@ function liveQueueGroups(queue, size, fixed) {
 // que quem edita precisa para continuar o racha do mesmo ponto.
 function buildLiveSnapshot(logMax = LIVE_LOG_MAX) {
   return {
-    v: 3,
+    v: 4,
+    fase: liveFase(),
     sentAt: toServerTime(Date.now()),
     by: liveClientId(),
     closed: liveClosed || undefined,
@@ -251,10 +285,18 @@ function buildLiveSnapshot(logMax = LIVE_LOG_MAX) {
       inactivePlayers,
       teamMode,
       teamNames,
-      fixedRosters
+      fixedRosters,
+      gameStarted,
+      payOn,
+      payments,
+      listOpen,
+      linkActions: linkActions.slice(-60),
+      pedidoSeq
     }
   };
 }
+
+function liveFase() { return !draftStarted ? 'montando' : gameStarted ? 'jogo' : 'sorteio'; }
 
 function liveBody() {
   let body = JSON.stringify({ estado: buildLiveSnapshot() });
@@ -271,7 +313,7 @@ function livePushSoon() {
 }
 
 async function livePushNow(force) {
-  if (!liveSession || !liveAvailable() || (!draftStarted && !force)) return;
+  if (!liveSession || !liveAvailable() || liveRole === 'viewer') return;
   if (liveInFlight) { clearTimeout(livePushTimer); livePushTimer = setTimeout(livePushNow, 400); return; }
   clearTimeout(livePushTimer);
   liveLastPush = Date.now();
@@ -284,6 +326,7 @@ async function livePushNow(force) {
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sending.chave}` },
       body: liveBody()
     });
+    if (res.status === 403 && liveRole === 'editor') { editorKeyRevoked(); return; }
     if (res.status === 404 || res.status === 403) { liveLost(); return; }
     if (!res.ok) { liveDirty = true; return; }
     const data = await res.json().catch(() => ({}));
@@ -305,7 +348,18 @@ function liveLost() {
   liveSession = null;
   store.removeItem('futAoVivo');
   renderLiveShare();
+  renderListExtras();
   uiToast('O link ao vivo expirou. Crie outro em Compartilhar.');
+}
+
+// O dono trocou o link de edição: este celular não edita mais
+function editorKeyRevoked() {
+  stopLiveSync();
+  const codigo = liveSession ? liveSession.codigo : liveEditorCode();
+  liveSession = null;
+  store.removeItem('futChave_' + codigo);
+  editorMessage('Quem criou o jogo trocou o link de edição, então este link não mexe mais no jogo. Peça o link novo, ou acompanhe pelo link da galera.',
+    { text: 'Acompanhar o jogo', href: liveLink(codigo) });
 }
 
 // Envia de novo sempre que o jogo muda (o relógio não precisa: vai a hora em que acaba)
@@ -329,6 +383,8 @@ function matchScreenActive() {
 function liveBusy() {
   if (swapSource !== null || longPressTimer) return true;
   if (document.querySelector('.dialog-overlay')) return true;
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && ae.type !== 'checkbox' && ae.value) return true;
   const cfg = document.getElementById('matchConfigSection');
   if (cfg && !cfg.classList.contains('hidden')) return true;
   return ['playerActionModal', 'resultConfirmModal'].some(id => {
@@ -345,7 +401,7 @@ async function liveSyncNow() {
   const t0 = Date.now();
   let data;
   try {
-    const res = await fetch(`${LIVE_API}/jogos/${encodeURIComponent(sending.codigo)}`, { cache: 'no-store' });
+    const res = await fetch(`${LIVE_API}/jogos/${encodeURIComponent(sending.codigo)}?desde=${pedidoSeq}`, { cache: 'no-store' });
     if (res.status === 404) { liveLost(); return; }
     data = await res.json();
   } catch (e) {
@@ -357,21 +413,51 @@ async function liveSyncNow() {
   if (liveSession !== sending) return;
   const st = data.estado;
   const at = data.atualizado || 0;
-  if (!st) { if (liveRole === 'editor' && !draftStarted) editorMessage('O jogo ainda não começou. Esta tela abre sozinha quando começar.'); return; }
-  if (at <= liveLastSeen) return;
-  if (st.by && st.by === liveClientId()) { liveLastSeen = at; liveSaveSeen(); return; }
-  if (liveRole === 'editor' && st.closed) {
-    liveLastSeen = at;
-    stopLiveSync();
-    liveSession = null;
-    editorMessage('Quem criou o jogo parou de compartilhar. Não dá mais para editar por este link.');
+  if (!st) {
+    if (liveRole === 'editor' && matchScreenActiveOrLive()) editorMessage('Quem criou o jogo ainda está começando. Esta tela abre sozinha em seguida.');
     return;
   }
-  if (liveDirty || liveInFlight || liveBusy()) return;           // tenta de novo na próxima busca
-  if (liveRole === 'owner' && !matchScreenActive()) { liveLastSeen = at; liveSaveSeen(); return; }
-  liveLastSeen = at;
-  liveSaveSeen();
-  applyRemoteState(st);
+  const mine = st.by && st.by === liveClientId();
+  if (at > liveLastSeen && mine) { liveLastSeen = at; liveSaveSeen(); }
+  let atrasado = false;   // tem versão nova dos outros que ainda não deu para aplicar
+  if (at > liveLastSeen) {
+    if (liveRole === 'editor' && st.closed) {
+      liveLastSeen = at;
+      stopLiveSync();
+      liveSession = null;
+      editorMessage('Quem criou o jogo parou de compartilhar. Não dá mais para editar por este link.');
+      return;
+    }
+    if (liveDirty || liveInFlight || liveBusy()) atrasado = true;   // tenta de novo na próxima busca
+    else {
+      liveLastSeen = at;
+      liveSaveSeen();
+      applyRemoteState(st);
+    }
+  }
+  // Pedidos do link da galera. Quem criou aplica; quem edita só aplica os que esperam há um tempo.
+  const espera = liveRole === 'owner' ? 0 : 15000;
+  const novos = (data.pedidos || []).filter(p => p.seq > pedidoSeq && Date.now() - toLocalTime(p.at || 0) >= espera);
+  if (novos.length && !atrasado && !liveBusy()) {
+    if (applyPedidos(novos)) {
+      saveState();
+      refreshAfterPedidos();
+    }
+  }
+}
+
+function matchScreenActiveOrLive() {
+  const live = document.getElementById('screen-live');
+  return matchScreenActive() || (live && live.classList.contains('active'));
+}
+
+// Redesenha a tela aberta depois de algo que chegou pelo link
+function refreshAfterPedidos() {
+  const active = document.querySelector('.screen.active');
+  const id = active ? active.id : '';
+  if (id === 'screen-list') renderPlayerList();
+  if (id === 'screen-teams') renderTeamsScreen();
+  if (id === 'screen-match') renderMatchScreen();
 }
 
 function liveSyncStatus(ok) {
@@ -393,9 +479,12 @@ function applyRemoteState(raw) {
     return;
   }
   const f = st.full;
+  const faseAntes = liveFase();
+  const telaAntes = (document.querySelector('.screen.active') || {}).id;
   applyingRemote = true;
   try {
     draftStarted = !!f.draftStarted;
+    gameStarted = f.gameStarted != null ? !!f.gameStarted : (draftStarted && (st.courts || []).some(c => c.startedAt || c.goalsA || c.goalsB) || (st.log || []).length > 0);
     players = f.players || [];
     numCourts = f.numCourts || (st.courts || []).length || 1;
     playerQueue = f.playerQueue || [];
@@ -403,6 +492,11 @@ function applyRemoteState(raw) {
     teamMode = f.teamMode === 'fixo' ? 'fixo' : 'rotativo';
     teamNames = f.teamNames || [];
     fixedRosters = f.fixedRosters || [];
+    if (f.payOn != null) payOn = f.payOn !== false;
+    if (f.payments) payments = f.payments;
+    if (f.listOpen != null) listOpen = f.listOpen !== false;
+    if (Array.isArray(f.linkActions)) linkActions = f.linkActions;
+    if (f.pedidoSeq != null) pedidoSeq = Math.max(f.pedidoSeq, 0);
     playersPerTeam = st.playersPerTeam || playersPerTeam;
     gameTimeMinutes = st.gameTimeMinutes || gameTimeMinutes;
     goalsPerMatch = st.goalsPerMatch || 0;
@@ -429,19 +523,26 @@ function applyRemoteState(raw) {
     });
     if (activeCourtIndex >= courts.length) activeCourtIndex = 0;
     syncConfigLabels();
-    if (draftStarted && courts.length) {
-      if (!matchScreenActive()) {
-        showScreen('screen-match');
-        renderMatchScreen();
-        showMatchTab(currentMatchTab || 'game');
-      } else {
-        renderMatchScreen();
-      }
-      renderLiveShare();
+    syncSetupInputs();
+    if (typeof renderTeamNameInputs === 'function') renderTeamNameInputs();
+
+    // Muda de tela só quando a etapa do jogo muda (ou na primeira vez de quem edita)
+    const fase = liveFase();
+    const mudou = fase !== faseAntes || telaAntes === 'screen-live';
+    if (fase === 'jogo' && courts.length) {
+      if (mudou || telaAntes === 'screen-match') {
+        if (telaAntes !== 'screen-match') { showScreen('screen-match'); renderMatchScreen(); showMatchTab(currentMatchTab || 'game'); }
+        else renderMatchScreen();
+      } else refreshCurrentScreen(telaAntes);
       if (courts.some(c => c.timerRunning)) { ensureTicker(); keepScreenOn(); }
-    } else if (liveRole === 'editor') {
-      editorMessage('Quem criou o jogo está montando os times. Esta tela volta sozinha quando o jogo começar.');
+    } else if (fase === 'sorteio' && courts.length) {
+      if (mudou) { renderTeamsScreen(); showScreen('screen-teams'); }
+      else refreshCurrentScreen(telaAntes);
+    } else {
+      if (mudou && telaAntes !== 'screen-setup' && telaAntes !== 'screen-list') { renderPlayerList(); showScreen('screen-list'); }
+      else refreshCurrentScreen(telaAntes);
     }
+    renderLiveShare();
     saveState();   // só guarda neste celular (não reenvia)
   } finally {
     applyingRemote = false;
@@ -457,6 +558,13 @@ function applyRemoteState(raw) {
   });
 }
 
+function refreshCurrentScreen(id) {
+  if (id === 'screen-list') renderPlayerList();
+  else if (id === 'screen-teams') { if (courts.length) renderTeamsScreen(); renderTeamsActions(); }
+  else if (id === 'screen-match') { if (courts.length) renderMatchScreen(); }
+  renderSteppers();
+}
+
 // --- Quem edita pelo link ---
 
 function liveEditorKey(codigo) {
@@ -465,12 +573,12 @@ function liveEditorKey(codigo) {
   return store.getItem('futChave_' + codigo);
 }
 
-function editorMessage(text) {
+function editorMessage(text, link) {
   showScreen('screen-live');
   const code = document.getElementById('liveCode');
   if (code && liveEditorCode()) code.textContent = liveEditorCode();
   const box = document.getElementById('liveContent');
-  if (box) box.innerHTML = `<div class="card live-empty">${escapeHtml(text)}</div>`;
+  if (box) box.innerHTML = `<div class="card live-empty"><p>${escapeHtml(text)}</p>${link ? `<a class="btn-primary" href="${escapeHtml(link.href)}">${escapeHtml(link.text)}</a>` : ''}</div>`;
 }
 
 function startEditor(codigo) {
@@ -480,18 +588,63 @@ function startEditor(codigo) {
   if (!chave) { editorMessage('Este link de edição está incompleto. Peça o link de novo para quem criou o jogo.'); return; }
   liveSession = { codigo, chave };
   liveLastSeen = +store.getItem(liveSeenKey()) || 0;
-  if (draftStarted && courts.length && matchScreenActive()) renderLiveShare();
-  else editorMessage('Abrindo o jogo para editar…');
+  if (!players.length && !draftStarted) { liveLastSeen = 0; editorMessage('Abrindo o jogo para editar…'); }
+  else { renderLiveShare(); renderSteppers(); renderListExtras(); }
   if (!liveAvailable()) { editorMessage('O link ao vivo ainda não está ligado nesta versão.'); return; }
   liveSyncNow();
   startLiveSync();
+}
+
+// --- Quem criou, abrindo o jogo em outro celular pelo link de dono ---
+
+async function startOwnerLink(codigo) {
+  const m = (location.hash || '').match(/k=([a-z0-9]+)/i);
+  const chave = m ? m[1] : null;
+  const limpar = () => history.replaceState(null, '', liveBase());
+  let atual = null;
+  try { atual = JSON.parse(store.getItem('futAoVivo') || 'null'); } catch (e) { /* nada */ }
+  if (!chave) { limpar(); loadLiveSession(); renderLiveShare(); uiAlert('Este link de dono está incompleto.'); return; }
+  if (atual && atual.codigo === codigo && atual.chave === chave) { limpar(); loadLiveSession(); renderLiveShare(); return; }
+  if ((players.length || draftStarted) && !await uiConfirm(`Abrir o jogo ${codigo} aqui como dono? O racha que está neste celular vai ser trocado pelo do link.`, { okText: 'Abrir o jogo' })) {
+    limpar(); loadLiveSession(); renderLiveShare(); return;
+  }
+  try {
+    const res = await fetch(`${LIVE_API}/jogos/${encodeURIComponent(codigo)}/chaves`, { method: 'POST', headers: { 'Authorization': `Bearer ${chave}` } });
+    if (res.status === 403) { limpar(); loadLiveSession(); renderLiveShare(); uiAlert('Este link de dono não vale mais. Use o link mais novo que você guardou.'); return; }
+    if (res.status === 404) { limpar(); loadLiveSession(); renderLiveShare(); uiAlert('Não achei esse jogo. O link pode ter expirado.'); return; }
+    if (!res.ok) throw new Error(res.status);
+    const d = await res.json();
+    liveSession = { codigo, chave, chaveEdicao: d.chaveEdicao || null };
+    liveRole = 'owner';
+    liveLastSeen = 0;
+    store.setItem('futAoVivo', JSON.stringify(liveSession));
+    limpar();
+    const r = await fetch(`${LIVE_API}/jogos/${encodeURIComponent(codigo)}`, { cache: 'no-store' });
+    const data = await r.json();
+    if (data.estado) {
+      liveLastSeen = data.atualizado || 0;
+      liveSaveSeen();
+      showScreen('screen-live');   // força ir para a etapa certa do jogo
+      applyRemoteState(data.estado);
+    }
+    renderLiveShare();
+    renderListExtras();
+    startLiveSync();
+    uiToast(`Pronto. Você é o dono do jogo ${codigo} neste celular.`);
+  } catch (e) {
+    limpar(); loadLiveSession(); renderLiveShare();
+    uiAlert('Não consegui abrir o jogo agora. Confira a internet e abra o link de novo.');
+  }
 }
 
 // --- Quem assiste ---
 
 let liveViewState = null;
 let liveViewRaw = '';
-let liveTab = 'game';
+let liveViewPedidos = [];  // pedidos que o servidor já recebeu e ninguém aplicou ainda
+let liveViewCode = null;
+let liveTab = null;        // escolhida na primeira busca: Lista antes do sorteio, Jogos depois
+let liveLastResend = 0;
 let liveHistoryFilter = -1;
 let liveRankingView = 'pessoas';
 let liveClockTimer = null;
@@ -536,18 +689,218 @@ function showLiveTab(tab) {
   window.scrollTo(0, 0);
 }
 
+// ---------- "Sou eu" e pedidos de quem tem o link da galera ----------
+
+function souEuKey() { return 'futSouEu_' + liveViewCode; }
+function getSouEu() { return liveViewCode ? store.getItem(souEuKey()) : null; }
+function setSouEu(name) {
+  if (name) store.setItem(souEuKey(), name); else store.removeItem(souEuKey());
+  renderLiveView();
+}
+function pendKey() { return 'futPedidos_' + liveViewCode; }
+function getPend() { try { return JSON.parse(store.getItem(pendKey()) || '[]'); } catch (e) { return []; } }
+function setPend(list) { store.setItem(pendKey(), JSON.stringify(list)); }
+
+function newPedidoId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+
+async function postPedido(p) {
+  try {
+    const res = await fetch(`${LIVE_API}/jogos/${encodeURIComponent(liveViewCode)}/pedidos`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p)
+    });
+    return res.ok;
+  } catch (e) { return false; }
+}
+
+async function sendPedido(tipo, nome) {
+  const p = { id: newPedidoId(), tipo, nome, quem: getSouEu() || nome, at: toServerTime(Date.now()) };
+  setPend(getPend().concat(p));
+  renderLiveView();
+  const ok = await postPedido(p);
+  if (!ok) uiToast('Sem internet agora. Seu pedido vai assim que voltar.');
+  liveFetch(liveViewCode);
+}
+
+// Tira o que já foi aplicado e reenvia o que se perdeu no caminho
+function tidyPend(st) {
+  const f = st && st.full;
+  if (!f) return;
+  const applied = new Set((f.linkActions || []).map(a => a.id));
+  const onServer = new Set(liveViewPedidos.map(p => p.id));
+  const now = Date.now();
+  let pend = getPend().filter(p => !applied.has(p.id) && now - toLocalTime(p.at || now) < 48 * 3600 * 1000);
+  setPend(pend);
+  if (now - liveLastResend > 8000) {
+    const lost = pend.filter(p => !onServer.has(p.id));
+    if (lost.length) { liveLastResend = now; lost.forEach(postPedido); }
+  }
+}
+
+// A lista como quem assiste deve ver: a do jogo mais os pedidos que ainda não foram aplicados
+function effectiveList(st) {
+  const f = st.full || {};
+  const list = (f.players || []).map(n => ({ nome: n, pay: (f.payments || {})[n] || 'none', pend: false }));
+  const applied = new Set((f.linkActions || []).map(a => a.id));
+  const seen = new Set();
+  const pend = liveViewPedidos.concat(getPend()).filter(p => {
+    if (applied.has(p.id) || seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  });
+  const find = n => list.find(x => normTeamName(x.nome) === normTeamName(n));
+  pend.forEach(p => {
+    const x = find(p.nome);
+    if (p.tipo === 'entrar' && !x && f.listOpen !== false) list.push({ nome: p.nome, pay: 'none', pend: true });
+    if (p.tipo === 'sair' && x) x.saindo = true;
+    if (p.tipo === 'paguei' && x && x.pay !== 'pago') { x.pay = 'aconfirmar'; x.payPend = true; }
+  });
+  return list;
+}
+
+function viewerWhere(st, name) {
+  const f = st.full || {};
+  for (let i = 0; i < (st.courts || []).length; i++) {
+    const c = st.courts[i];
+    if ((c.teamA || []).includes(name)) return { tipo: 'quadra', ci: i, time: c.nameA };
+    if ((c.teamB || []).includes(name)) return { tipo: 'quadra', ci: i, time: c.nameB };
+  }
+  const q = f.playerQueue || [];
+  const qi = q.indexOf(name);
+  if (qi !== -1) return { tipo: 'fila', grupo: Math.floor(qi / (st.playersPerTeam || 6)) };
+  if ((f.inactivePlayers || []).includes(name)) return { tipo: 'banco' };
+  return null;
+}
+
+function meCardHtml(st) {
+  const me = getSouEu();
+  const f = st.full;
+  if (!f) return '';
+  const fase = st.fase || (f.draftStarted ? 'jogo' : 'montando');
+  const list = effectiveList(st);
+  if (!me) {
+    if (!list.length) return '';
+    return `<section class="card me-card quiet"><p>Toque no seu nome na <button class="btn-link inline" onclick="showLiveTab('lista')">lista</button> para ver quando é a sua vez${f.payOn !== false ? ' e avisar que pagou' : ''}.</p></section>`;
+  }
+  const meJs = escapeJs(me);
+  const item = list.find(x => normTeamName(x.nome) === normTeamName(me));
+  const lines = [];
+  let actions = '';
+  if (!item || item.saindo) {
+    lines.push(item && item.saindo ? '<strong>Você pediu para sair da lista.</strong> Quem organiza recebe já.' : `<strong>${escapeHtml(me)} não está na lista.</strong>`);
+    if (!item && f.listOpen !== false) actions += `<button class="btn-primary" onclick="sendPedido('entrar', '${meJs}')">Entrar na lista</button>`;
+  } else if (item.pend) {
+    lines.push('<strong>Seu nome foi enviado.</strong> Aparece na lista assim que o celular de quem organiza receber.');
+  } else {
+    const pos = list.indexOf(item) + 1;
+    const w = fase !== 'montando' ? viewerWhere(st, item.nome) : null;
+    const multi = (st.courts || []).length > 1;
+    if (fase === 'montando') lines.push(`<strong>Você é o ${pos}º da lista.</strong> Os times ainda vão ser sorteados.`);
+    else if (w && w.tipo === 'quadra') lines.push(`<strong>${fase === 'jogo' ? 'Você está jogando' : 'Você começa jogando'}${multi ? ` na Quadra ${w.ci + 1}` : ''}</strong>, no ${escapeHtml(w.time)}.`);
+    else if (w && w.tipo === 'fila') lines.push(w.grupo === 0 ? '<strong>Você entra no próximo jogo.</strong>' : `<strong>Faltam ${w.grupo} time${w.grupo > 1 ? 's' : ''} antes do seu.</strong>`);
+    else if (w && w.tipo === 'banco') lines.push('<strong>Você está no banco.</strong> Fale com quem organiza para voltar.');
+    else lines.push(`<strong>Você está na lista</strong> (${pos}º).`);
+    if (f.payOn !== false) {
+      if (item.pay === 'pago') lines.push('Pagamento confirmado ✓');
+      else if (item.pay === 'aconfirmar') lines.push('Você avisou que pagou. Falta quem organiza confirmar.');
+      else { lines.push('Você ainda não avisou o pagamento.'); actions += `<button class="btn-primary" onclick="sendPedido('paguei', '${meJs}')">Já paguei</button>`; }
+    }
+    if (fase === 'montando' && f.listOpen !== false) actions += `<button class="btn-secondary" onclick="askLeaveList('${meJs}')">Sair da lista</button>`;
+  }
+  return `<section class="card me-card">
+    <div class="me-head"><span class="me-name">${escapeHtml(me)}</span><button class="btn-link" onclick="notMe()">Não sou eu</button></div>
+    ${lines.map(l => `<p>${l}</p>`).join('')}
+    ${actions ? `<div class="btn-row">${actions}</div>` : ''}
+  </section>`;
+}
+
+async function askLeaveList(name) {
+  if (!await uiConfirm(`Tirar ${name} da lista?`, { okText: 'Sair da lista', danger: true })) return;
+  sendPedido('sair', name);
+}
+function notMe() { setSouEu(null); showLiveTab('lista'); }
+
+async function pickMe(name) {
+  if (getSouEu() === name) return;
+  if (!await uiConfirm(`Você é ${name}? Este celular vai mostrar quando é a sua vez.`, { okText: 'Sou eu' })) return;
+  setSouEu(name);
+}
+
+async function joinList() {
+  const input = document.getElementById('joinName');
+  const name = (input ? input.value : '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!name) { if (input) input.focus(); return; }
+  const st = liveViewState;
+  const list = st ? effectiveList(st) : [];
+  const x = list.find(i => normTeamName(i.nome) === normTeamName(name));
+  if (x) {
+    if (await uiConfirm(`${x.nome} já está na lista. É você?`, { okText: 'Sou eu' })) setSouEu(x.nome);
+    return;
+  }
+  store.setItem(souEuKey(), name);
+  await sendPedido('entrar', name);
+}
+
+function liveListHtml(st) {
+  const f = st.full;
+  if (!f) return '<div class="card live-empty">A lista aparece aqui quando quem organiza abrir o jogo.</div>';
+  const fase = st.fase || (f.draftStarted ? 'jogo' : 'montando');
+  const list = effectiveList(st);
+  const me = getSouEu();
+  const inList = me && list.some(x => normTeamName(x.nome) === normTeamName(me) && !x.saindo);
+  let html = '';
+  if (f.listOpen !== false && !inList) {
+    html += `<section class="card join-card">
+      <h2 class="card-title">${fase === 'montando' ? 'Vai jogar? Coloque seu nome' : 'Chegou agora? Entre na fila'}</h2>
+      <div class="player-input">
+        <input type="text" id="joinName" placeholder="Seu nome" maxlength="40" enterkeyhint="done" autocomplete="off" onkeydown="if(event.key==='Enter') joinList()">
+        <button aria-label="Entrar na lista" onclick="joinList()">+</button>
+      </div>
+      ${fase !== 'montando' ? '<p class="hint">Os times já foram sorteados. Você entra no fim da fila.</p>' : ''}
+    </section>`;
+  } else if (f.listOpen === false && !inList) {
+    html += '<p class="hint center">Quem organiza fechou a lista. Para entrar, fale com ele.</p>';
+  }
+  const payOnV = f.payOn !== false;
+  const paid = list.filter(x => x.pay === 'pago').length;
+  html += `<section class="card"><h2 class="card-title">Lista <span class="count">${list.length}</span></h2>
+    ${payOnV && list.length ? `<p class="hint">${paid} de ${list.length} já pagaram.</p>` : ''}
+    <div class="plist">${list.map((x, i) => {
+      const mine = me && normTeamName(me) === normTeamName(x.nome);
+      const payTxt = { pago: 'pago ✓', aconfirmar: 'pagou, falta confirmar', none: '' }[x.pay] || '';
+      const tag = x.pend ? '<span class="ptag">enviando…</span>' : x.saindo ? '<span class="ptag">saindo…</span>' : '';
+      return `<div class="prow${mine ? ' is-me' : ''}">
+        <span class="ppos">${i + 1}</span>
+        <button class="pname" onclick="pickMe('${escapeJs(x.nome)}')"><span class="pname-text">${(st.stars || []).includes(x.nome) ? '⭐ ' : ''}${escapeHtml(x.nome)}</span>${mine ? '<span class="ptag me">você</span>' : ''}${tag}</button>
+        ${payOnV && payTxt ? `<span class="pay-pill pay-${x.pay} static">${payTxt}</span>` : ''}
+      </div>`;
+    }).join('') || '<p class="hint">Ninguém na lista ainda.</p>'}</div>
+    ${!me && list.length ? '<p class="hint">Toque no seu nome para este celular saber quem é você.</p>' : ''}
+  </section>`;
+  return html;
+}
+
 function liveFilterHistory(ci) { liveHistoryFilter = ci; renderLiveView(); }
 function liveSetRanking(v) { liveRankingView = v; renderLiveView(); }
 
 function renderLiveView() {
   const box = document.getElementById('liveContent');
+  const meBox = document.getElementById('meCard');
   const st = liveViewState;
   if (st && st.closed) {
+    if (meBox) meBox.innerHTML = '';
     box.innerHTML = '<div class="card live-empty">Quem criou o jogo parou de compartilhar.</div>';
     return;
   }
-  if (!st || !st.courts || !st.courts.length) {
+  if (!st) {
+    if (meBox) meBox.innerHTML = '';
     box.innerHTML = '<div class="card live-empty">O jogo ainda não começou. Esta tela se atualiza sozinha.</div>';
+    return;
+  }
+  if (meBox && liveRole === 'viewer') meBox.innerHTML = meCardHtml(st);
+  if (liveTab === 'lista') { box.innerHTML = liveListHtml(st); return; }
+  const fase = st.fase || 'jogo';
+  if (!st.courts || !st.courts.length || fase === 'montando') {
+    box.innerHTML = `<div class="card live-empty"><p>Os times ainda não foram sorteados.</p><button class="btn-secondary" onclick="showLiveTab('lista')">Ver a lista</button></div>`;
     return;
   }
   const log = st.log || [];
@@ -568,13 +921,25 @@ function renderLiveView() {
     return;
   }
   const multi = st.courts.length > 1;
-  let html = `<div class="courts-board${multi ? ' multi' : ''}">` + st.courts.map((c, i) =>
-    `<article class="court-card st-${courtTimerState(c)}">${courtCardHtml(c, i, { readOnly: true, totalCourts: st.courts.length, gameNo: log.filter(m => m.court === i).length + 1 + (multi ? 0 : offset), stars: st.stars || [] })}</article>`).join('') + '</div>';
+  const nextGroup = st.queue && st.queue[0];
+  const nextNames = nextGroup ? nextGroup.players.map(escapeHtml).join(', ') : '';
+  const me = getSouEu();
+  let html = `<div class="courts-board${multi ? ' multi' : ''}">` + st.courts.map((c, i) => {
+    const state = courtTimerState(c);
+    const lastMin = state === 'running' && courtSecondsLeft(c) <= 60;
+    const next = state === 'ended'
+      ? `<div class="court-next"><strong>Acabou o tempo.</strong> ${nextGroup ? `Entra ${nextGroup.label.startsWith('Próximo · ') ? escapeHtml(nextGroup.label.slice(10)) : 'o próximo time'}: ${nextNames}` : 'Ninguém na fila: quem perder volta.'}</div>`
+      : '';
+    return `<article id="live-court-${i}" class="court-card ro st-${state}${lastMin ? ' last-min' : ''}">
+      <span class="last-min-tag">Último minuto</span>
+      ${courtCardHtml(c, i, { readOnly: true, totalCourts: st.courts.length, gameNo: log.filter(m => m.court === i).length + 1 + (multi ? 0 : offset), stars: st.stars || [], me })}
+      ${next}</article>`;
+  }).join('') + '</div>';
   const star = p => (st.stars || []).includes(p) ? '⭐ ' : '';
   if (st.queue && st.queue.length) {
     const total = st.queue.reduce((n, g) => n + g.players.length, 0);
     html += `<section class="card match-queue"><h3>Fila de espera <span class="count">${total}</span></h3>` +
-      st.queue.map((g, i) => `<div class="queue-group${i === 0 ? ' is-next' : ''}"><div class="queue-group-label">${escapeHtml(g.label)}</div>${g.players.map(p => `<span class="player-swap">${star(p)}${escapeHtml(p)}</span>`).join('')}</div>`).join('') +
+      st.queue.map((g, i) => `<div class="queue-group${i === 0 ? ' is-next' : ''}"><div class="queue-group-label">${escapeHtml(g.label)}</div>${g.players.map(p => `<span class="player-swap${me === p ? ' is-me' : ''}">${star(p)}${escapeHtml(p)}</span>`).join('')}</div>`).join('') +
       '</section>';
   }
   const last = log[log.length - 1];
@@ -607,7 +972,10 @@ function liveTickClocks() {
     }
     if (liveTab === 'game') {
       const el = document.getElementById('clock-' + i);
-      if (el) el.textContent = fmtClock(courtSecondsLeft(c));
+      const secs = courtSecondsLeft(c);
+      if (el) el.textContent = fmtClock(secs);
+      const card = document.getElementById('live-court-' + i);
+      if (card) card.classList.toggle('last-min', !!c.timerRunning && secs <= 60);
     }
   });
   if (changed && liveTab === 'game') renderLiveView();
@@ -624,9 +992,11 @@ async function liveFetch(codigo) {
   if (document.visibilityState === 'hidden') return;
   const t0 = Date.now();
   try {
-    const res = await fetch(`${LIVE_API}/jogos/${encodeURIComponent(codigo)}`, { cache: 'no-store' });
+    const desde = liveViewState && liveViewState.full ? (liveViewState.full.pedidoSeq || 0) : 0;
+    const res = await fetch(`${LIVE_API}/jogos/${encodeURIComponent(codigo)}?desde=${desde}`, { cache: 'no-store' });
     if (res.status === 404) {
       liveViewState = null;
+      document.getElementById('meCard').innerHTML = '';
       document.getElementById('liveContent').innerHTML = '<div class="card live-empty">Não achei esse jogo. Pode ter acabado ou o link está errado.</div>';
       liveStatusText(true, 'Jogo não encontrado');
       return;
@@ -634,15 +1004,30 @@ async function liveFetch(codigo) {
     const data = await res.json();
     noteServerClock(data.agora, t0, Date.now());
     liveStatusText(true);
-    const raw = JSON.stringify(data.estado || null);
-    if (raw === liveViewRaw) return;
+    liveViewPedidos = data.pedidos || [];
+    const raw = JSON.stringify([data.estado || null, liveViewPedidos.map(p => p.id), getPend().map(p => p.id)]);
+    const firstTime = liveTab === null;
+    if (raw === liveViewRaw && !firstTime) { tidyPend(liveViewState); return; }
     liveViewRaw = raw;
+    const faseAntes = liveViewState ? liveViewState.fase : null;
     liveViewState = localizeViewState(upgradeLiveState(data.estado));
-    renderLiveView();
+    if (liveViewState && !liveViewState.fase) liveViewState.fase = liveViewState.full && !liveViewState.full.draftStarted ? 'montando' : 'jogo';
+    tidyPend(liveViewState);
+    // Primeira vez: antes do sorteio abre na Lista. Quando o jogo começa, vai para Jogos.
+    const fase = liveViewState ? liveViewState.fase : null;
+    if (firstTime) { showLiveTab(fase === 'montando' ? 'lista' : 'game'); }
+    else if (faseAntes === 'montando' && fase && fase !== 'montando' && liveTab === 'lista') { showLiveTab('game'); }
+    else if (!isTypingJoin()) renderLiveView();
     liveTickClocks();
   } catch (e) {
     liveStatusText(false);
   }
+}
+
+// Não redesenha a lista por baixo de quem está digitando o nome
+function isTypingJoin() {
+  const el = document.getElementById('joinName');
+  return !!el && document.activeElement === el && !!el.value;
 }
 
 // Botão para ligar o som (o navegador só deixa tocar depois de um toque)
@@ -654,6 +1039,7 @@ function enableViewerSound() {
 
 function startLiveViewer(codigo) {
   liveRole = 'viewer';
+  liveViewCode = codigo;
   document.body.classList.add('viewer');
   document.getElementById('liveCode').textContent = codigo;
   showScreen('screen-live');
@@ -679,6 +1065,10 @@ document.addEventListener('DOMContentLoaded', () => {
   if (ver) { startLiveViewer(ver); return; }
   const editar = liveEditorCode();
   if (editar) { startEditor(editar); return; }
+  const dono = new URLSearchParams(location.search).get('dono');
+  if (dono) { startOwnerLink(dono.trim().toUpperCase()); return; }
   loadLiveSession();
   renderLiveShare();
+  renderSteppers();
+  renderListExtras();
 });

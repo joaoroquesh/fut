@@ -11,15 +11,16 @@
 </head>
 <body>
 
-  <!-- TELA 1: Configuração -->
+  <!-- ETAPA 1: Regras -->
   <div id="screen-setup" class="screen active">
     <header class="app-bar">
       <div class="brand"><span class="ball" aria-hidden="true"></span>Fut Shalom</div>
-      <p class="app-sub">Monte o racha em três passos</p>
+      <button class="share-btn owner-share" onclick="openShareSheet()" aria-label="Compartilhar o jogo"><span class="share-ico" aria-hidden="true">↗</span><span class="share-label">Compartilhar</span></button>
+      <nav class="stepper" aria-label="Etapas"></nav>
     </header>
 
     <section class="card">
-      <h2 class="card-title"><span class="step">1</span>Como vai ser o jogo</h2>
+      <h2 class="card-title">Como vai ser o jogo</h2>
       <div class="config-grid">
         <div class="config-section">
           <label>Jogadores por time</label>
@@ -63,10 +64,31 @@
         <p id="teamModeHint" class="hint"></p>
         <div id="teamNamesSection" class="hidden"></div>
       </div>
+      <label class="toggle-option">
+        <input type="checkbox" id="payOn" onchange="setPayOn(this.checked)" checked>
+        <span>Controlar quem pagou</span>
+      </label>
     </section>
 
+    <button class="btn-text-danger owner-only" onclick="confirmClearAll()">Começar um racha novo</button>
+
+    <div class="action-bar">
+      <button class="btn-primary btn-big" onclick="goStep(2)">Próximo: quem vai jogar ›</button>
+    </div>
+  </div>
+
+  <!-- ETAPA 2: Lista -->
+  <div id="screen-list" class="screen">
+    <header class="app-bar">
+      <button class="icon-btn" aria-label="Voltar às regras" onclick="goStep(1)">‹</button>
+      <div class="brand">Quem vai jogar</div>
+      <button class="share-btn owner-share" onclick="openShareSheet()" aria-label="Compartilhar o jogo"><span class="share-ico" aria-hidden="true">↗</span><span class="share-label">Compartilhar</span></button>
+      <nav class="stepper" aria-label="Etapas"></nav>
+    </header>
+
+    <div id="listShare"></div>
+
     <section class="card">
-      <h2 class="card-title"><span class="step">2</span>Quem vai jogar</h2>
       <div class="player-input">
         <input type="text" id="playerName" placeholder="Nome do jogador" enterkeyhint="done" autocomplete="off" onkeydown="if(event.key==='Enter') addPlayer()">
         <button aria-label="Adicionar jogador" onclick="addPlayer()">+</button>
@@ -81,8 +103,9 @@
       <div class="player-list-header">
         <span id="playerCount"></span>
       </div>
-      <div id="playerList" class="player-list"></div>
-      <p class="star-tooltip">Toque num nome para marcar ⭐ craque. Os craques ficam separados em times diferentes.</p>
+      <div id="paySummary" class="pay-summary"></div>
+      <div id="playerList" class="plist"></div>
+      <p class="star-tooltip">Toque num nome para marcar ⭐ craque (os craques ficam em times diferentes). Toque em ⋯ para corrigir o nome ou tirar da lista.</p>
 
       <details class="more">
         <summary>Ordem de chegada</summary>
@@ -99,26 +122,25 @@
       </details>
     </section>
 
-    <button class="btn-text-danger" onclick="confirmClearAll()">Limpar tudo</button>
+    <section id="linkLog" class="card link-log hidden"></section>
 
     <div class="action-bar">
       <div id="setupError" class="error-msg"></div>
-      <button class="btn-primary btn-big" onclick="startDraft()"><span class="step step-inv">3</span>Sortear times</button>
+      <div id="listActions" class="list-actions"></div>
     </div>
   </div>
 
-  <!-- TELA 2: Times sorteados -->
+  <!-- ETAPA 3: Times sorteados -->
   <div id="screen-teams" class="screen">
     <header class="app-bar">
-      <button class="icon-btn" aria-label="Voltar" onclick="goBackToSetup()">‹</button>
+      <button class="icon-btn" aria-label="Voltar à lista" onclick="goStep(2)">‹</button>
       <div class="brand">Times sorteados</div>
+      <button class="share-btn owner-share" onclick="openShareSheet()" aria-label="Compartilhar o jogo"><span class="share-ico" aria-hidden="true">↗</span><span class="share-label">Compartilhar</span></button>
+      <nav class="stepper" aria-label="Etapas"></nav>
     </header>
     <div id="teamsDisplay" class="teams-display"></div>
     <div id="queueDisplay" class="queue-display card"></div>
-    <div class="action-bar two">
-      <button class="btn-secondary" onclick="goBackToSetup()">Refazer</button>
-      <button class="btn-primary btn-big" onclick="startMatch()">Começar o jogo</button>
-    </div>
+    <div class="action-bar two" id="teamsActions"></div>
   </div>
 
   <!-- TELA AO VIVO: só para quem abre o link -->
@@ -129,21 +151,23 @@
         <span class="live-status" id="liveStatus">Carregando…</span>
       </div>
       <button class="sound-btn viewer-only" onclick="enableViewerSound()">🔇 Ativar som do apito</button>
-      <div class="match-tabs three" role="tablist">
+      <div class="match-tabs four" role="tablist">
         <button class="match-tab active" data-tab="game" role="tab" aria-selected="true" onclick="showLiveTab('game')">Jogos</button>
+        <button class="match-tab" data-tab="lista" role="tab" aria-selected="false" onclick="showLiveTab('lista')">Lista</button>
         <button class="match-tab" data-tab="history" role="tab" aria-selected="false" onclick="showLiveTab('history')">Histórico</button>
         <button class="match-tab" data-tab="ranking" role="tab" aria-selected="false" onclick="showLiveTab('ranking')">Ranking</button>
       </div>
     </header>
+    <div id="meCard"></div>
     <div id="liveContent" class="live-content"></div>
-    <p class="hint center live-foot">Você está vendo o jogo <strong id="liveCode"></strong>. Só quem tem o link de edição pode mudar placar e tempo. Quando o tempo acabar, a tela pisca e toca um apito.</p>
+    <p class="hint center live-foot">Jogo <strong id="liveCode"></strong>. Placar e tempo só mudam por quem organiza. Quando o tempo acabar, a tela pisca e toca um apito.</p>
   </div>
 
   <!-- TELA 3: Jogo -->
   <div id="screen-match" class="screen wide">
     <header class="app-bar match-bar">
       <div class="match-head">
-        <button class="icon-btn owner-only" aria-label="Voltar aos times sorteados" onclick="goBack()">‹</button>
+        <button class="icon-btn" aria-label="Ver os times sorteados" onclick="goBack()">‹</button>
         <div class="brand"><span class="ball" aria-hidden="true"></span>Fut Shalom</div>
         <button class="share-btn" onclick="openShareSheet()" aria-label="Compartilhar o jogo"><span class="share-ico" aria-hidden="true">↗</span><span id="shareBtnLabel">Compartilhar</span></button>
       </div>
@@ -178,6 +202,8 @@
       </section>
 
       <section id="matchQueue" class="match-queue card"></section>
+      <section id="payCard" class="card pay-card hidden"></section>
+      <section id="linkLogMatch" class="card link-log hidden"></section>
       <section id="inactiveSection" class="inactive-section card hidden"></section>
 
       <section class="card">
@@ -212,7 +238,7 @@
           <p class="hint">Os minutos novos valem para os relógios que ainda não começaram.</p>
           <button class="btn-primary btn-small" onclick="applyMatchConfig()">Salvar regras</button>
         </div>
-        <button class="btn-link owner-only" onclick="goBack()">‹ Voltar aos times sorteados</button>
+        <button class="btn-link" onclick="goBack()">‹ Ver os times sorteados</button>
       </section>
     </div>
 
@@ -267,6 +293,7 @@
   <script src="js/timer.js"></script>
   <script src="js/match.js"></script>
   <script src="js/ranking.js"></script>
+  <script src="js/people.js"></script>
   <script src="js/live.js"></script>
 </body>
 </html>

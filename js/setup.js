@@ -2,15 +2,27 @@
 // setup.js — Tela de configuração e sorteio
 // ===========================================
 
+function sameName(a, b) { return normTeamName(a) === normTeamName(b); }
+function findPlayer(name) { return players.find(p => sameName(p, name)); }
+
+// Onde a pessoa está depois do sorteio: 'quadra', 'fila', 'banco' ou null
+function whereIs(name) {
+  if (courts.some(c => (c.teamA || []).includes(name) || (c.teamB || []).includes(name))) return 'quadra';
+  if (playerQueue.includes(name)) return 'fila';
+  if (inactivePlayers.includes(name)) return 'banco';
+  return null;
+}
+
 function addPlayer() {
   const input = document.getElementById('playerName');
   const name = input.value.trim();
   if (!name) return;
-  if (players.includes(name)) {
-    showError('Jogador já adicionado');
+  if (findPlayer(name)) {
+    showError(`${findPlayer(name)} já está na lista`);
     return;
   }
   players.push(name);
+  if (draftStarted) playerQueue.push(name);   // depois do sorteio, entra no fim da fila
   input.value = '';
   input.focus();
   renderPlayerList();
@@ -18,23 +30,50 @@ function addPlayer() {
   saveState();
 }
 
-function removePlayer(name) {
+// Tira da lista (e da fila ou do banco, se já sorteou). Quem está em quadra sai pela tela do jogo.
+function dropPlayer(name) {
   players = players.filter(p => p !== name);
   starPlayers = starPlayers.filter(p => p !== name);
+  playerQueue = playerQueue.filter(p => p !== name);
+  inactivePlayers = inactivePlayers.filter(p => p !== name);
+  delete payments[name];
+}
+
+function removePlayer(name) {
+  if (draftStarted && whereIs(name) === 'quadra') {
+    uiAlert(`${name} está jogando agora. Para tirar, segure o nome na tela do jogo.`);
+    return;
+  }
+  const snap = undoSnapshot();
+  dropPlayer(name);
   renderPlayerList();
   saveState();
+  offerUndo(`${name} saiu da lista`, snap);
 }
 
 function renderPlayerList() {
   const container = document.getElementById('playerList');
-  container.innerHTML = players.map(p => {
+  const fromLink = new Set(linkActions.filter(a => a.tipo === 'entrar' && !a.undone && !a.ignorado).map(a => a.nome));
+  container.innerHTML = players.map((p, i) => {
     const isStar = starPlayers.includes(p);
-    const cls = isStar ? 'player-tag player-star' : 'player-tag';
-    return `<div class="${cls}" onclick="toggleStar('${escapeJs(p)}')">
-      <span>${isStar ? '⭐ ' : ''}${escapeHtml(p)}</span>
-      <button class="remove" aria-label="Remover ${escapeHtml(p)}" onclick="event.stopPropagation(); removePlayer('${escapeJs(p)}')">&times;</button>
+    const where = draftStarted ? whereIs(p) : null;
+    const tags = [];
+    if (fromLink.has(p)) tags.push('pelo link');
+    if (where === 'quadra') tags.push('em quadra');
+    if (where === 'banco') tags.push('no banco');
+    return `<div class="prow${isStar ? ' is-star' : ''}">
+      <span class="ppos">${i + 1}</span>
+      <button class="pname" onclick="toggleStar('${escapeJs(p)}')" aria-label="${escapeHtml(p)}: marcar ou desmarcar craque">
+        <span class="pname-text">${isStar ? '⭐ ' : ''}${escapeHtml(p)}</span>
+        ${tags.map(t => `<span class="ptag">${t}</span>`).join('')}
+      </button>
+      ${payOn ? payPillHtml(p) : ''}
+      <button class="pmore" aria-label="Mais opções de ${escapeHtml(p)}" onclick="openListPlayerMenu('${escapeJs(p)}')">⋯</button>
     </div>`;
   }).join('');
+
+  const sum = document.getElementById('paySummary');
+  if (sum) sum.innerHTML = payOn && players.length ? paySummaryHtml() : '';
 
   // Update player count with team math
   const countEl = document.getElementById('playerCount');
@@ -70,6 +109,7 @@ function renderPlayerList() {
     const shown = document.querySelectorAll('#teamNamesSection .team-name-input').length;
     if (shown !== plannedTeamCount()) renderTeamNameInputs();
   }
+  if (typeof renderListExtras === 'function') renderListExtras();
 }
 
 // --- Bulk Import ---
@@ -100,8 +140,9 @@ function processBulkImport() {
 
   let added = 0;
   names.forEach(name => {
-    if (!players.includes(name)) {
+    if (!findPlayer(name)) {
       players.push(name);
+      if (draftStarted) playerQueue.push(name);
       added++;
     }
   });
@@ -165,6 +206,7 @@ function startDraft() {
 
   activeCourtIndex = 0;
   draftStarted = true;
+  gameStarted = false;
 
   renderTeamsScreen();
   showScreen('screen-teams');

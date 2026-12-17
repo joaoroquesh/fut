@@ -51,6 +51,14 @@ let pointsDraw = 1;
 // Todos os jogos encerrados do dia, de todas as quadras (histórico e ranking)
 let gameLog = [];
 
+// Etapa 1: pagamento, lista aberta pelo link e o que foi feito por quem só tem o link de ver
+let payOn = true;            // controlar quem pagou
+let payments = {};           // nome -> 'aconfirmar' | 'pago' (sem nada = não pagou)
+let listOpen = true;         // quem tem o link de ver pode entrar na lista
+let linkActions = [];        // [{ id, tipo, nome, quem, at, undone, ignorado, prev }]
+let pedidoSeq = 0;           // último pedido do link já aplicado
+let gameStarted = false;     // já apertaram "Começar o jogo" depois do sorteio
+
 // --- Court factory ---
 
 function createCourt(index) {
@@ -78,8 +86,8 @@ function activeCourt() {
 
 // --- Persistence ---
 
-function saveState() {
-  const state = {
+function serializeState() {
+  return {
     version: 2,
     players,
     playersPerTeam,
@@ -116,9 +124,18 @@ function saveState() {
     fixedRosters,
     pointsWin,
     pointsDraw,
-    gameLog
+    gameLog,
+    payOn,
+    payments,
+    listOpen,
+    linkActions,
+    pedidoSeq,
+    gameStarted
   };
-  store.setItem(STATE_KEY, JSON.stringify(state));
+}
+
+function saveState() {
+  store.setItem(STATE_KEY, JSON.stringify(serializeState()));
 }
 
 function loadState() {
@@ -208,6 +225,12 @@ function loadStateV2(state) {
   fixedRosters = state.fixedRosters || [];
   pointsWin = state.pointsWin != null ? state.pointsWin : 3;
   pointsDraw = state.pointsDraw != null ? state.pointsDraw : 1;
+  payOn = state.payOn !== false;
+  payments = state.payments || {};
+  listOpen = state.listOpen !== false;
+  linkActions = state.linkActions || [];
+  pedidoSeq = state.pedidoSeq || 0;
+  gameStarted = state.gameStarted != null ? !!state.gameStarted : (!!state.draftStarted && state.currentScreen === 'screen-match');
 
   // Restore courts
   courts = (state.courts || []).map(c => {
@@ -267,6 +290,8 @@ function loadStateV2(state) {
   if (mixSlider) mixSlider.value = arrivalMixFactor;
   const mixLabel = document.getElementById('mixValueLabel');
   if (mixLabel) mixLabel.textContent = arrivalMixFactor + '%';
+  const payEl = document.getElementById('payOn');
+  if (payEl) payEl.checked = payOn;
   if (typeof renderTeamNameInputs === 'function') renderTeamNameInputs();
   renderPlayerList();
 
@@ -281,6 +306,8 @@ function loadStateV2(state) {
     } else {
       showScreen('screen-teams');
     }
+  } else {
+    showScreen(state.currentScreen === 'screen-list' ? 'screen-list' : 'screen-setup');
   }
   return true;
 }
@@ -311,6 +338,14 @@ function clearAll() {
   arrivalMixFactor = 70;
   pointsWin = 3;
   pointsDraw = 1;
+  payOn = true;
+  payments = {};
+  listOpen = true;
+  linkActions = [];
+  pedidoSeq = 0;
+  gameStarted = false;
+  const payEl = document.getElementById('payOn');
+  if (payEl) payEl.checked = true;
   document.getElementById('playersPerTeam').textContent = '6';
   document.getElementById('gameTime').textContent = '7';
   const numCourtsEl = document.getElementById('numCourts');
