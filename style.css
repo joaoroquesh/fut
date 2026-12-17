@@ -879,3 +879,17 @@ body.editor .editor-only, .editor-mode .editor-only { display: block; }
 .pm-more { margin-top: 4px; }
 .pm-more summary { color: var(--gold); font-size: .85rem; font-weight: 600; cursor: pointer; padding: 6px 0; }
 .pm-foot { margin: 8px 0 0; color: var(--muted); font-size: .8rem; }
+
+/* ---------- Cortesia e aba de pagamento ---------- */
+.pay-pill.pay-cortesia { background: var(--surface-2); color: var(--ink); border: 1px dashed var(--line); }
+.ps-cort { color: var(--ink); }
+.ptag-hot { color: var(--orange); }
+.match-tabs.five { display: flex; overflow-x: auto; scrollbar-width: none; gap: 2px; }
+.match-tabs.five::-webkit-scrollbar { display: none; }
+.match-tabs.five .match-tab { flex: 1 0 auto; font-size: .8rem; gap: 4px; padding: 0 8px; }
+.match-tabs.five .tab-badge { min-width: 18px; height: 18px; padding: 0 5px; font-size: .68rem; }
+.tab-badge-pay { background: var(--gold); color: #111; }
+#matchPayView { display: flex; flex-direction: column; gap: 14px; }
+#matchPayView.hidden { display: none; }
+.pay-card .sub-title { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: .95rem; }
+.copy-owing { margin-top: 10px; width: 100%; }

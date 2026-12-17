@@ -42,7 +42,9 @@ function goBackToSetup() {
 
 function showMatchTab(tab) {
   currentMatchTab = tab;
-  const views = { game: 'matchGameView', queue: 'matchQueueView', history: 'matchHistoryView', ranking: 'matchRankingView' };
+  if (tab === 'pay' && !payOn) tab = 'game';
+  currentMatchTab = tab;
+  const views = { game: 'matchGameView', queue: 'matchQueueView', pay: 'matchPayView', history: 'matchHistoryView', ranking: 'matchRankingView' };
   Object.entries(views).forEach(([k, id]) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', k !== tab);
@@ -55,6 +57,7 @@ function showMatchTab(tab) {
   if (tab === 'history') renderHistory();
   if (tab === 'ranking') renderRanking();
   if (tab === 'queue') { renderQueueDisplay(); renderInactiveSection(); }
+  if (tab === 'pay' && typeof renderPayCard === 'function') renderPayCard();
   renderTimeUpBar();
   window.scrollTo(0, 0);
 }

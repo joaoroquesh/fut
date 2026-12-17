@@ -756,7 +756,7 @@ function effectiveList(st) {
     const x = find(p.nome);
     if (p.tipo === 'entrar' && !x && f.listOpen !== false) list.push({ nome: p.nome, pay: 'none', pend: true });
     if (p.tipo === 'sair' && x) x.saindo = true;
-    if (p.tipo === 'paguei' && x && x.pay !== 'pago') { x.pay = 'aconfirmar'; x.payPend = true; }
+    if (p.tipo === 'paguei' && x && x.pay !== 'pago' && x.pay !== 'cortesia') { x.pay = 'aconfirmar'; x.payPend = true; }
   });
   return list;
 }
@@ -805,6 +805,7 @@ function meCardHtml(st) {
     else lines.push(`<strong>Você está na lista</strong> (${pos}º).`);
     if (f.payOn !== false) {
       if (item.pay === 'pago') lines.push('Pagamento confirmado ✓');
+      else if (item.pay === 'cortesia') lines.push('Você está como cortesia, não precisa pagar.');
       else if (item.pay === 'aconfirmar') lines.push('Você avisou que pagou. Falta quem organiza confirmar.');
       else { lines.push('Você ainda não avisou o pagamento.'); actions += `<button class="btn-primary" onclick="sendPedido('paguei', '${meJs}')">Já paguei</button>`; }
     }
@@ -866,11 +867,12 @@ function liveListHtml(st) {
   }
   const payOnV = f.payOn !== false;
   const paid = list.filter(x => x.pay === 'pago').length;
+  const payers = list.filter(x => x.pay !== 'cortesia').length;
   html += `<section class="card"><h2 class="card-title">Lista <span class="count">${list.length}</span></h2>
-    ${payOnV && list.length ? `<p class="hint">${paid} de ${list.length} já pagaram.</p>` : ''}
+    ${payOnV && list.length ? `<p class="hint">${paid} de ${payers} já pagaram.</p>` : ''}
     <div class="plist">${list.map((x, i) => {
       const mine = me && normTeamName(me) === normTeamName(x.nome);
-      const payTxt = { pago: 'pago ✓', aconfirmar: 'pagou, falta confirmar', none: '' }[x.pay] || '';
+      const payTxt = { pago: 'pago ✓', aconfirmar: 'pagou, falta confirmar', cortesia: 'cortesia', none: '' }[x.pay] || '';
       const tag = x.pend ? '<span class="ptag">enviando…</span>' : x.saindo ? '<span class="ptag">saindo…</span>' : '';
       return `<div class="prow${mine ? ' is-me' : ''}">
         <span class="ppos">${i + 1}</span>

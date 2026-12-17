@@ -148,6 +148,8 @@ function setPayOn(v) {
   payOn = !!v;
   syncPriceInputs();
   renderPlayerList();
+  renderPayBadge();
+  if (!payOn && typeof currentMatchTab !== 'undefined' && currentMatchTab === 'pay') showMatchTab('game');
   saveState();
 }
 
@@ -236,13 +238,14 @@ function payState(name) { return payments[name] || 'none'; }
 
 function payPillHtml(name) {
   const st = payState(name);
-  const txt = { none: 'não pagou', aconfirmar: 'pagou? confirmar', pago: 'pago ✓' }[st] || 'não pagou';
-  const aria = { none: `Marcar ${name} como pago`, aconfirmar: `${name} disse que pagou. Confirmar`, pago: `${name} pagou. Desmarcar` }[st];
+  const txt = { none: 'não pagou', aconfirmar: 'pagou? confirmar', pago: 'pago ✓', cortesia: 'cortesia' }[st] || 'não pagou';
+  const aria = { none: `Marcar ${name} como pago`, aconfirmar: `${name} disse que pagou. Confirmar`, pago: `${name} pagou. Desmarcar`, cortesia: `${name} é cortesia. Opções` }[st];
   return `<button class="pay-pill pay-${st}" aria-label="${escapeHtml(aria)}" onclick="payTap('${escapeJs(name)}')">${txt}</button>`;
 }
 
 function payTap(name) {
   const st = payState(name);
+  if (st === 'cortesia') { openListPlayerMenu(name); return; }
   const snap = undoSnapshot();
   if (st === 'pago') {
     delete payments[name];
@@ -256,35 +259,71 @@ function payTap(name) {
 }
 
 function payCounts() {
-  let pago = 0, wait = 0;
-  players.forEach(p => { const s = payState(p); if (s === 'pago') pago++; else if (s === 'aconfirmar') wait++; });
-  return { pago, wait, falta: players.length - pago - wait };
+  let pago = 0, wait = 0, cortesia = 0;
+  players.forEach(p => { const s = payState(p); if (s === 'pago') pago++; else if (s === 'aconfirmar') wait++; else if (s === 'cortesia') cortesia++; });
+  return { pago, wait, cortesia, falta: players.length - pago - wait - cortesia };
 }
+
+// Quem ainda deve: não pagou ou falta confirmar (cortesia não entra)
+function owingPlayers() { return players.filter(p => { const s = payState(p); return s === 'none' || s === 'aconfirmar'; }); }
 
 function paySummaryHtml() {
   const c = payCounts();
   const parts = [`<span class="ps ps-ok">${c.pago} pag${c.pago === 1 ? 'ou' : 'aram'}</span>`];
   if (c.wait) parts.push(`<span class="ps ps-wait">${c.wait} para confirmar</span>`);
   parts.push(`<span class="ps">${c.falta} sem pagar</span>`);
+  if (c.cortesia) parts.push(`<span class="ps ps-cort">${c.cortesia} cortesia</span>`);
   return parts.join('');
 }
 
-// Cartão de pagamento na aba Fila do jogo
+// Cartão de pagamento na aba Pagamento do jogo
+function payWhereTag(p) {
+  if (!draftStarted) return '';
+  const w = whereIs(p);
+  if (w === 'quadra') return '<span class="ptag ptag-hot">jogando</span>';
+  if (w === 'fila') return '<span class="ptag">na fila</span>';
+  if (w === 'banco') return '<span class="ptag">no banco</span>';
+  return '';
+}
+
 function renderPayCard() {
   const box = document.getElementById('payCard');
   if (!box) return;
-  if (!payOn || !players.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-  box.classList.remove('hidden');
-  const order = { aconfirmar: 0, none: 1, pago: 2 };
+  renderPayBadge();
+  if (!payOn || !players.length) {
+    box.innerHTML = `<p class="hint">${payOn ? 'Ninguém na lista ainda.' : 'O controle de pagamento está desligado. Dá para ligar em Regras.'}</p>`;
+    return;
+  }
+  const order = { aconfirmar: 0, none: 1, pago: 2, cortesia: 3 };
   const list = [...players].sort((a, b) => order[payState(a)] - order[payState(b)]);
-  const open = list.filter(p => payState(p) !== 'pago');
+  const open = list.filter(p => ['none', 'aconfirmar'].includes(payState(p)));
   const paid = list.filter(p => payState(p) === 'pago');
-  const row = p => `<div class="prow compact"><button class="pname" onclick="openListPlayerMenu('${escapeJs(p)}')"><span class="pname-text">${escapeHtml(p)}</span></button>${payPillHtml(p)}</div>`;
-  box.innerHTML = `<h3>Pagamento</h3>
+  const cort = list.filter(p => payState(p) === 'cortesia');
+  const row = p => `<div class="prow compact"><button class="pname" onclick="openListPlayerMenu('${escapeJs(p)}')"><span class="pname-text">${escapeHtml(p)}</span>${payWhereTag(p)}</button>${payPillHtml(p)}</div>`;
+  box.innerHTML = `<h2 class="card-title">Pagamento</h2>
     <div class="pay-summary">${paySummaryHtml()}</div>
     <div class="pay-math">${payMathHtml()}</div>
-    ${open.map(row).join('') || '<p class="hint">Todo mundo pagou.</p>'}
-    ${paid.length ? `<details class="more"><summary>Já pagaram (${paid.length})</summary>${paid.map(row).join('')}</details>` : ''}`;
+    ${open.length ? `<h3 class="sub-title">Falta pagar <span class="count">${open.length}</span></h3>${open.map(row).join('')}
+      <button class="btn-secondary btn-small copy-owing" onclick="copyOwing()">Copiar quem falta pagar</button>` : '<p class="hint">Todo mundo pagou.</p>'}
+    ${paid.length ? `<details class="more"><summary>Já pagaram (${paid.length})</summary>${paid.map(row).join('')}</details>` : ''}
+    ${cort.length ? `<details class="more"><summary>Cortesia (${cort.length})</summary>${cort.map(row).join('')}</details>` : ''}
+    <p class="hint">Toque em "não pagou" para marcar como pago. Toque no nome para mais opções, como cortesia.</p>`;
+}
+
+function renderPayBadge() {
+  const tab = document.getElementById('tabPay');
+  if (tab) tab.classList.toggle('hidden', !payOn);
+  const tabs = tab && tab.parentElement;
+  if (tabs) tabs.classList.toggle('five', !!payOn);
+  const b = document.getElementById('tabBadgePay');
+  if (b) { const n = payOn ? owingPlayers().length : 0; b.textContent = n ? n : ''; }
+}
+
+function copyOwing() {
+  const open = owingPlayers();
+  if (!open.length) return;
+  const txt = `Falta pagar o futebol (${fmtMoney(pricePerson || 0)}):\n` + open.map(p => `- ${p}${payState(p) === 'aconfirmar' ? ' (avisou, falta confirmar)' : ''}`).join('\n');
+  copyText(txt, 'Lista de quem falta pagar copiada.');
 }
 
 // ---------- Menu de um nome na lista ----------
@@ -301,12 +340,22 @@ function openListPlayerMenu(name) {
   if (payOn) {
     if (st === 'aconfirmar') html += `<button class="action-option" onclick="closePlayerActionModal(); payTap('${js}')">✓ Confirmar que pagou</button>`;
     if (st === 'none') html += `<button class="action-option" onclick="closePlayerActionModal(); payTap('${js}')">✓ Marcar como pago</button>`;
-    if (st !== 'none') html += `<button class="action-option" onclick="closePlayerActionModal(); setPayNone('${js}')">Ainda não pagou</button>`;
+    if (st === 'pago' || st === 'aconfirmar') html += `<button class="action-option" onclick="closePlayerActionModal(); setPayNone('${js}')">Ainda não pagou</button>`;
+    if (st !== 'cortesia') html += `<button class="action-option" onclick="closePlayerActionModal(); setCortesia('${js}', true)">🎁 Marcar como cortesia (não paga)</button>`;
+    else html += `<button class="action-option" onclick="closePlayerActionModal(); setCortesia('${js}', false)">Tirar a cortesia</button>`;
   }
   html += `<button class="action-option" onclick="renameFromList('${js}')">✏️ Corrigir o nome</button>`;
   html += `<hr class="modal-divider"><button class="action-option danger" onclick="closePlayerActionModal(); removePlayer('${js}')">Tirar da lista</button>`;
   document.getElementById('playerActionList').innerHTML = html;
   modal.classList.remove('hidden');
+}
+
+function setCortesia(name, on) {
+  const snap = undoSnapshot();
+  if (on) payments[name] = 'cortesia'; else delete payments[name];
+  rerenderPeople();
+  saveState();
+  offerUndo(on ? `${name} é cortesia` : `${name} não é mais cortesia`, snap);
 }
 
 function setPayNone(name) {
@@ -340,6 +389,7 @@ async function renameFromList(oldName) {
 function rerenderPeople() {
   renderPlayerList();
   if (document.getElementById('screen-match').classList.contains('active')) { renderPayCard(); renderLinkLog(); }
+  renderPayBadge();
 }
 
 // ---------- Lista: link para a galera e o que chegou por ele ----------
@@ -386,6 +436,7 @@ const ACTION_TEXT = {
   paguei: a => `${a.nome} disse que pagou`
 };
 const IGNORE_TEXT = {
+  cortesia: 'é cortesia',
   fechada: 'a lista estava fechada',
   repetido: 'já estava na lista',
   naoachou: 'não estava na lista',
@@ -477,6 +528,7 @@ function applyPedidos(pedidos) {
     } else if (p.tipo === 'paguei') {
       if (!found) act.ignorado = 'naoachou';
       else if (payments[found] === 'pago') { act.nome = found; act.ignorado = 'jaPago'; }
+      else if (payments[found] === 'cortesia') { act.nome = found; act.ignorado = 'cortesia'; }
       else {
         act.nome = found;
         act.prev = { pay: payments[found] || null };
