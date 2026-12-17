@@ -886,7 +886,8 @@ body.editor .editor-only, .editor-mode .editor-only { display: block; }
 .ptag-hot { color: var(--orange); }
 .match-tabs.five { display: flex; overflow-x: auto; scrollbar-width: none; gap: 2px; }
 .match-tabs.five::-webkit-scrollbar { display: none; }
-.match-tabs.five .match-tab { flex: 1 0 auto; font-size: .8rem; gap: 4px; padding: 0 8px; }
+.match-tabs.five .match-tab { flex: 1 0 auto; font-size: .78rem; gap: 3px; padding: 0 5px; }
+.match-tabs.five #tabBadgeHistory { display: none; }
 .match-tabs.five .tab-badge { min-width: 18px; height: 18px; padding: 0 5px; font-size: .68rem; }
 .tab-badge-pay { background: var(--gold); color: #111; }
 #matchPayView { display: flex; flex-direction: column; gap: 14px; }
