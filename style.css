@@ -894,3 +894,19 @@ body.editor .editor-only, .editor-mode .editor-only { display: block; }
 #matchPayView.hidden { display: none; }
 .pay-card .sub-title { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: .95rem; }
 .copy-owing { margin-top: 10px; width: 100%; }
+
+/* ---------- Atualizar pela lista do grupo ---------- */
+.sync-body { gap: 4px; }
+.sync-h { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: .95rem; }
+.sync-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--surface-2); }
+.sync-row input { width: 20px; height: 20px; accent-color: var(--orange); flex: none; }
+.sync-row.off { opacity: .55; }
+.sync-name { flex: 1; min-width: 0; font-weight: 600; }
+.sync-extra { color: var(--muted); font-size: .8rem; }
+.sync-sim { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--gold); display: flex; flex-direction: column; gap: 8px; }
+.sync-sim-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sync-sim-opts button { min-height: 40px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: .82rem; font-weight: 600; padding: 0 6px; }
+.sync-sim-opts button.on { background: var(--orange); border-color: var(--orange); color: #fff; }
+.sync-same { text-align: center; padding: 16px 0; color: var(--green); font-weight: 700; }
+.sync-note { margin-top: 10px; }
+#syncApplyBtn:disabled { opacity: .5; }

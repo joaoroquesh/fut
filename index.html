@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Fut Shalom</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -107,8 +107,8 @@
       <button class="btn-link" onclick="toggleBulkImport()">Colar lista do WhatsApp</button>
       <div id="bulkImportSection" class="bulk hidden">
         <textarea id="bulkImportText" class="bulk-textarea" rows="6" placeholder="1. João&#10;2. Pedro ⚽&#10;3. Lucas (goleiro)"></textarea>
-        <p class="hint">Números, emojis e o que estiver entre parênteses saem sozinhos.</p>
-        <button class="btn-primary btn-small" onclick="processBulkImport()">Adicionar todos</button>
+        <p class="hint">Pode colar a lista do grupo de novo sempre que mudar. Quem é novo entra, ✅ marca como pago e ⛪ como cortesia. Antes de mudar qualquer coisa, você vê o que vai mudar.</p>
+        <button class="btn-primary btn-small" onclick="openSyncPreview()">Ver o que muda</button>
       </div>
 
       <div class="player-list-header">
@@ -285,6 +285,21 @@
     </div>
   </div>
 
+  <!-- Modal: o que muda ao colar a lista do grupo -->
+  <div id="syncModal" class="modal-overlay hidden" onclick="if(event.target===this) closeSyncPreview()">
+    <div class="modal-content sheet">
+      <div class="modal-header">
+        <h3>Atualizar pela lista do grupo</h3>
+        <button class="modal-close" aria-label="Fechar" onclick="closeSyncPreview()">&times;</button>
+      </div>
+      <div id="syncBody" class="modal-body sync-body"></div>
+      <div class="modal-footer">
+        <button class="btn-secondary" onclick="closeSyncPreview()">Cancelar</button>
+        <button id="syncApplyBtn" class="btn-primary" onclick="applySync()">Aplicar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: confirmar resultado -->
   <div id="resultConfirmModal" class="modal-overlay hidden" onclick="if(event.target===this) cancelResult()">
     <div class="modal-content sheet">
@@ -300,17 +315,18 @@
     </div>
   </div>
 
-  <script src="js/ui.js?v=4"></script>
-  <script src="js/utils.js?v=4"></script>
-  <script src="js/state.js?v=4"></script>
-  <script src="js/teams.js?v=4"></script>
-  <script src="js/stars.js?v=4"></script>
-  <script src="js/setup.js?v=4"></script>
-  <script src="js/config.js?v=4"></script>
-  <script src="js/timer.js?v=4"></script>
-  <script src="js/match.js?v=4"></script>
-  <script src="js/ranking.js?v=4"></script>
-  <script src="js/people.js?v=4"></script>
-  <script src="js/live.js?v=4"></script>
+  <script src="js/ui.js?v=5"></script>
+  <script src="js/utils.js?v=5"></script>
+  <script src="js/state.js?v=5"></script>
+  <script src="js/teams.js?v=5"></script>
+  <script src="js/stars.js?v=5"></script>
+  <script src="js/setup.js?v=5"></script>
+  <script src="js/config.js?v=5"></script>
+  <script src="js/timer.js?v=5"></script>
+  <script src="js/match.js?v=5"></script>
+  <script src="js/ranking.js?v=5"></script>
+  <script src="js/people.js?v=5"></script>
+  <script src="js/sync.js?v=5"></script>
+  <script src="js/live.js?v=5"></script>
 </body>
 </html>
