@@ -382,9 +382,10 @@ function renderQueueDisplay() {
         onmousedown="startQueueLongPress(${i})" onmouseup="cancelLongPress()" onmouseleave="cancelLongPress()"
         ontouchstart="startQueueLongPress(${i})" ontouchend="cancelLongPress()" ontouchmove="cancelLongPress()" ontouchcancel="cancelLongPress()"
       >${isStar ? '⭐ ' : ''}${escapeHtml(p)}</span>
+      <button class="cp-more" aria-label="Opções de ${escapeHtml(p)}: pausar, subir, descer" onclick="showQueuePlayerActionModal(playerQueue[${i}], ${i})">⋯</button>
     </div>`;
   });
-  html += '<p class="hint">Toque em dois nomes para trocar de lugar, até com quem está em quadra. Segure um nome para subir, descer ou tirar da fila.</p>';
+  html += '<p class="hint">Toque em dois nomes para trocar de lugar, até com quem está em quadra. Toque em ⋯ para subir, descer ou pausar.</p>';
   queueContainer.innerHTML = html;
 }
 
@@ -459,7 +460,7 @@ async function openScorerMenu(ci, team, i) {
   const choice = await scorerDialog(name, [
     { label: '⚽ Fez gol', value: 'gol', cls: 'btn-primary' },
     { label: 'Deu assistência', value: 'assist' },
-    { label: 'Mais opções (trocar, banco, sair)', value: 'mais' },
+    { label: 'Mais opções (trocar, pausar)', value: 'mais' },
     { label: 'Cancelar', value: null, cls: 'btn-link' }
   ]);
   if (choice === 'mais') { activeCourtIndex = ci; showPlayerActionModal(name, team, i); return; }
@@ -665,12 +666,12 @@ function showPlayerActionModal(playerName, team, index) {
       otherArr.map((p, ti) => `<button class="action-option action-substitute" onclick="swapTeamPlayers('${team}', ${index}, '${otherTeam}', ${ti})">${star(p)}${escapeHtml(p)}</button>`).join(''));
   }
   if (inactivePlayers.length) {
-    section(`Pôr alguém do banco (${inactivePlayers.length})`,
+    section(`Pôr alguém que estava pausado (${inactivePlayers.length})`,
       inactivePlayers.map((p, ii) => `<button class="action-option action-substitute" onclick="substituteWithInactive('${team}', ${index}, ${ii})">${star(p)}${escapeHtml(p)}</button>`).join(''));
   }
   html += `<hr class="modal-divider">`;
   html += `<button class="action-option" onclick="renamePlayerAction('${team}', ${index})">✏️ Corrigir o nome</button>`;
-  html += `<button class="action-option" onclick="deactivateTeamPlayer('${team}', ${index})">😴 Saiu do jogo (vai para o banco)</button>`;
+  html += `<button class="action-option" onclick="deactivateTeamPlayer('${team}', ${index})">⏸ Pausar (sai do jogo até voltar)</button>`;
   document.getElementById('playerActionList').innerHTML = html;
   modal.classList.remove('hidden');
 }
@@ -764,7 +765,7 @@ function showQueuePlayerActionModal(playerName, queueIdx) {
     </div>
     <hr class="modal-divider">
     <button class="action-option" onclick="renameQueuePlayerAction(${queueIdx})">✏️ Corrigir o nome</button>
-    <button class="action-option" onclick="deactivateQueuePlayer(${queueIdx})">😴 Saiu do jogo (vai para o banco)</button>`;
+    <button class="action-option" onclick="deactivateQueuePlayer(${queueIdx})">⏸ Pausar (sai da fila até voltar)</button>`;
   document.getElementById('playerActionList').innerHTML = html;
   document.getElementById('playerActionModal').classList.remove('hidden');
 }
@@ -788,7 +789,7 @@ async function deactivateTeamPlayer(team, index) {
   const msg = playerQueue.length
     ? `${player} sai do jogo e ${playerQueue[0]}, o primeiro da fila, entra no lugar.`
     : `${player} sai do jogo. A fila está vazia, então o time fica com um a menos.`;
-  if (!await uiConfirm(msg, { okText: 'Confirmar' })) return;
+  if (!await uiConfirm(msg, { okText: 'Pausar' })) return;
   arr.splice(index, 1);
   inactivePlayers.push(player);
   if (playerQueue.length) {
@@ -799,20 +800,35 @@ async function deactivateTeamPlayer(team, index) {
   renderMatchScreen(); saveState();
 }
 
-async function deactivateQueuePlayer(queueIdx) {
+function deactivateQueuePlayer(queueIdx) {
   closePlayerActionModal();
   const player = playerQueue[queueIdx];
-  if (!await uiConfirm(`${player} sai da fila e vai para o banco?`, { okText: 'Confirmar' })) return;
+  if (!player) return;
+  const snap = undoSnapshot();
   playerQueue.splice(queueIdx, 1);
   inactivePlayers.push(player);
   renderMatchScreen(); saveState();
+  offerUndo(`${player} pausado. Fica fora da fila até voltar.`, snap);
 }
 
-function reactivatePlayer(inactiveIdx) {
-  const player = inactivePlayers.splice(inactiveIdx, 1)[0];
-  playerQueue.push(player);
-  uiToast(`${player} voltou para o fim da fila`);
+// Volta de quem estava pausado: em 2º da fila ou no fim
+async function reactivatePlayer(inactiveIdx) {
+  const player = inactivePlayers[inactiveIdx];
+  if (!player) return;
+  let where = 'fim';
+  if (playerQueue.length >= 1) {
+    where = await scorerDialog(`${player} volta para o jogo. Onde entra na fila?`, [
+      { label: `Em 2º da fila (depois de ${playerQueue[0]})`, value: 'segundo', cls: 'btn-primary' },
+      { label: `No fim da fila (${playerQueue.length + 1}º)`, value: 'fim' },
+      { label: 'Cancelar', value: null, cls: 'btn-link' }
+    ]);
+    if (!where) return;
+  }
+  const snap = undoSnapshot();
+  inactivePlayers.splice(inactivePlayers.indexOf(player), 1);
+  if (where === 'segundo') playerQueue.splice(1, 0, player); else playerQueue.push(player);
   renderMatchScreen(); saveState();
+  offerUndo(where === 'segundo' ? `${player} voltou em 2º da fila` : `${player} voltou no fim da fila`, snap);
 }
 
 function toggleInactiveList() {
@@ -825,11 +841,11 @@ function renderInactiveSection() {
   if (!section) return;
   if (!inactivePlayers.length) { section.classList.add('hidden'); return; }
   section.classList.remove('hidden');
-  section.innerHTML = `<h3>Banco <span class="count">${inactivePlayers.length}</span></h3>
-    <p class="hint">Quem saiu do jogo. Toque em ↩ para voltar ao fim da fila.</p>
+  section.innerHTML = `<h3>Pausados <span class="count">${inactivePlayers.length}</span></h3>
+    <p class="hint">Fora da fila até voltar. Toque em Voltar e escolha se entra em 2º ou no fim da fila.</p>
     <div id="inactiveList" class="inactive-list">${inactivePlayers.map((p, i) => `
       <div class="inactive-player-row"><span>${starPlayers.includes(p) ? '⭐ ' : ''}${escapeHtml(p)}</span>
-      <button class="btn-reactivate" aria-label="Voltar ${escapeHtml(p)} para a fila" onclick="reactivatePlayer(${i})">↩</button></div>`).join('')}</div>`;
+      <button class="btn-secondary btn-small" aria-label="Voltar ${escapeHtml(p)} para a fila" onclick="reactivatePlayer(${i})">Voltar</button></div>`).join('')}</div>`;
 }
 
 async function substituteWithInactive(team, teamIndex, inactiveIdx) {

@@ -290,7 +290,7 @@ function payWhereTag(p) {
   const w = whereIs(p);
   if (w === 'quadra') return '<span class="ptag ptag-hot">jogando</span>';
   if (w === 'fila') return '<span class="ptag">na fila</span>';
-  if (w === 'banco') return '<span class="ptag">no banco</span>';
+  if (w === 'banco') return '<span class="ptag">pausado</span>';
   return '';
 }
 

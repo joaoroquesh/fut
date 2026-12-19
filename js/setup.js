@@ -114,7 +114,7 @@ function renderPlayerList() {
     const tags = [];
     if (fromLink.has(p)) tags.push('pelo link');
     if (where === 'quadra') tags.push('em quadra');
-    if (where === 'banco') tags.push('no banco');
+    if (where === 'banco') tags.push('pausado');
     return `<div class="prow${isStar ? ' is-star' : ''}">
       <span class="ppos">${i + 1}</span>
       <button class="pname" onclick="toggleStar('${escapeJs(p)}')" aria-label="${escapeHtml(p)}: marcar ou desmarcar craque">

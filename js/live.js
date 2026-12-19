@@ -806,7 +806,7 @@ function meCardHtml(st) {
     if (fase === 'montando') lines.push(`<strong>Você é o ${pos}º da lista.</strong> Os times ainda vão ser sorteados.`);
     else if (w && w.tipo === 'quadra') lines.push(`<strong>${fase === 'jogo' ? 'Você está jogando' : 'Você começa jogando'}${multi ? ` na Quadra ${w.ci + 1}` : ''}</strong>, no ${escapeHtml(w.time)}.`);
     else if (w && w.tipo === 'fila') lines.push(w.grupo === 0 ? '<strong>Você entra no próximo jogo.</strong>' : `<strong>Faltam ${w.grupo} time${w.grupo > 1 ? 's' : ''} antes do seu.</strong>`);
-    else if (w && w.tipo === 'banco') lines.push('<strong>Você está no banco.</strong> Fale com quem organiza para voltar.');
+    else if (w && w.tipo === 'banco') lines.push('<strong>Você está pausado.</strong> Fale com quem organiza quando quiser voltar.');
     else lines.push(`<strong>Você está na lista</strong> (${pos}º).`);
     const here = (f.arrived || []).some(n => normTeamName(n) === normTeamName(item.nome));
     if (here) lines.push('Chegada marcada ✓');
