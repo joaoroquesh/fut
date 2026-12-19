@@ -873,10 +873,7 @@ function liveListHtml(st) {
     html += '<p class="hint center">Quem organiza fechou a lista. Para entrar, fale com ele.</p>';
   }
   const payOnV = f.payOn !== false;
-  const paid = list.filter(x => x.pay === 'pago').length;
-  const payers = list.filter(x => x.pay !== 'cortesia').length;
   html += `<section class="card"><h2 class="card-title">Lista <span class="count">${list.length}</span></h2>
-    ${payOnV && list.length ? `<p class="hint">${paid} de ${payers} já pagaram.</p>` : ''}
     <div class="plist">${list.map((x, i) => {
       const mine = me && normTeamName(me) === normTeamName(x.nome);
       const payTxt = { pago: 'pago ✓', aconfirmar: 'pagou, falta confirmar', cortesia: 'cortesia', none: '' }[x.pay] || '';
@@ -884,7 +881,7 @@ function liveListHtml(st) {
       return `<div class="prow${mine ? ' is-me' : ''}">
         <span class="ppos">${i + 1}</span>
         <button class="pname" onclick="pickMe('${escapeJs(x.nome)}')"><span class="pname-text">${(st.stars || []).includes(x.nome) ? '⭐ ' : ''}${escapeHtml(x.nome)}</span>${mine ? '<span class="ptag me">você</span>' : ''}${tag}</button>
-        ${payOnV && payTxt ? `<span class="pay-pill pay-${x.pay} static">${payTxt}</span>` : ''}
+        ${payOnV && payTxt && mine ? `<span class="pay-pill pay-${x.pay} static">${payTxt}</span>` : ''}
       </div>`;
     }).join('') || '<p class="hint">Ninguém na lista ainda.</p>'}</div>
     ${!me && list.length ? '<p class="hint">Toque no seu nome para este celular saber quem é você.</p>' : ''}
