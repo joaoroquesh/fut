@@ -222,6 +222,39 @@ function addCourt() {
   if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+// Chamado pelas Regras: fecha as últimas quadras (jogadores voltam para a fila) ou abre outra se a fila deixar
+function setRunningCourts(n) {
+  const snap = typeof undoSnapshot === 'function' ? undoSnapshot() : null;
+  if (n < courts.length) {
+    while (courts.length > Math.max(1, n)) {
+      const ci = courts.length - 1, c = courts[ci];
+      c.timerRunning = false;
+      playerQueue = insertTeamInQueue(playerQueue, [...(c.teamA || [])]);
+      playerQueue = insertTeamInQueue(playerQueue, [...(c.teamB || [])]);
+      courts.pop();
+      gameLog.forEach(m => { if (m.court === ci) m.closedCourt = true; });
+    }
+    numCourts = courts.length;
+    courtPlayersOpen = {};
+    swapSource = null;
+    activeCourtIndex = 0;
+    if (typeof releaseScreenIfIdle === 'function') releaseScreenIfIdle();
+    applyCourtLabels();
+    saveState();
+    if (snap && typeof offerUndo === 'function') offerUndo(`Agora é ${numCourts} quadra${numCourts > 1 ? 's' : ''}. Quem estava na outra voltou para a fila.`, snap);
+  } else {
+    while (courts.length < n && playerQueue.length >= playersPerTeam * 2) addCourt();
+    numCourts = courts.length;
+    const el = document.getElementById('numCourts');
+    if (el) el.textContent = numCourts;
+    saveState();
+    if (courts.length < n) uiAlert(`Para abrir outra quadra, a fila precisa de ${playersPerTeam * 2} jogadores. Agora tem ${playerQueue.length}.`);
+  }
+  const el = document.getElementById('numCourts');
+  if (el) el.textContent = numCourts;
+  if (typeof renderPlayerList === 'function') renderPlayerList();
+}
+
 async function removeCourt(ci) {
   if (courts.length <= 1) { uiAlert('Precisa ficar pelo menos uma quadra.'); return; }
   const c = courts[ci];

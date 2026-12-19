@@ -22,6 +22,10 @@ function adjustNumber(id, delta) {
   }
   el.textContent = (id === 'goalsPerMatch' && val === 0) ? '∞' : val;
   saveState();
+  // Com o jogo rolando, mudar as quadras nas Regras muda as quadras do jogo
+  if (id === 'numCourts' && typeof draftStarted !== 'undefined' && draftStarted && courts.length && val !== courts.length) {
+    setRunningCourts(val);
+  }
   // Update team math display when playersPerTeam or numCourts changes
   if ((id === 'playersPerTeam' || id === 'numCourts') && typeof renderPlayerList === 'function') {
     renderPlayerList();

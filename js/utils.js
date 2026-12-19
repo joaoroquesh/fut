@@ -26,7 +26,11 @@ function showScreen(id) {
 }
 
 function showError(msg) {
-  document.getElementById('setupError').textContent = msg;
+  const el = document.getElementById('setupError');
+  if (el) el.textContent = msg;
+  // Se o aviso está numa tela escondida (ex.: "Sortear de novo" nos times), mostra na frente
+  const scr = el && el.closest('.screen');
+  if ((!scr || !scr.classList.contains('active')) && typeof uiAlert === 'function') uiAlert(msg);
 }
 
 function clearError() {
