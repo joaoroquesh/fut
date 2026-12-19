@@ -23,7 +23,7 @@ const MINUSCULAS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const VALIDADE = 60 * 60 * 48;                    // some depois de 2 dias parado
 const TAMANHO_MAX = 100 * 1024;
 const PEDIDOS_MAX = 300;
-const TIPOS = ['entrar', 'sair', 'paguei'];
+const TIPOS = ['entrar', 'sair', 'paguei', 'cheguei'];
 const CACHE_MS = 1500;                            // vários celulares lendo ao mesmo tempo leem uma vez só
 
 const CORS = {

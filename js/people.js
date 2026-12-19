@@ -371,6 +371,7 @@ function renameAnywhere(oldName, newName) {
   courts.forEach(c => { c.teamA = c.teamA ? swap(c.teamA) : c.teamA; c.teamB = c.teamB ? swap(c.teamB) : c.teamB; });
   playerQueue = swap(playerQueue);
   inactivePlayers = swap(inactivePlayers);
+  arrived = swap(arrived);
   renameEverywhere(oldName, newName);
 }
 
@@ -388,7 +389,7 @@ async function renameFromList(oldName) {
 
 function rerenderPeople() {
   renderPlayerList();
-  if (document.getElementById('screen-match').classList.contains('active')) { renderPayCard(); renderLinkLog(); }
+  if (document.getElementById('screen-match').classList.contains('active')) { renderPayCard(); renderLinkLog(); if (typeof renderWaitingList === 'function') renderWaitingList(); }
   renderPayBadge();
 }
 
@@ -433,7 +434,8 @@ function setListOpen(v) {
 const ACTION_TEXT = {
   entrar: a => `${a.nome} entrou na lista`,
   sair: a => `${a.nome} saiu da lista`,
-  paguei: a => `${a.nome} disse que pagou`
+  paguei: a => `${a.nome} disse que pagou`,
+  cheguei: a => `${a.nome} disse que chegou`
 };
 const IGNORE_TEXT = {
   cortesia: 'é cortesia',
@@ -441,7 +443,8 @@ const IGNORE_TEXT = {
   repetido: 'já estava na lista',
   naoachou: 'não estava na lista',
   quadra: 'estava jogando',
-  jaPago: 'já estava confirmado'
+  jaPago: 'já estava confirmado',
+  jaChegou: 'já estava marcado'
 };
 
 function renderLinkLog() {
@@ -480,7 +483,7 @@ function undoLinkAction(id) {
       const prev = a.prev || {};
       const at = Math.min(prev.index != null ? prev.index : players.length, players.length);
       players.splice(at, 0, a.nome);
-      if (draftStarted) playerQueue.push(a.nome);
+      queueIfHere(a.nome);
       if (prev.pay) payments[a.nome] = prev.pay;
       if (prev.star && !starPlayers.includes(a.nome)) starPlayers.push(a.nome);
     }
@@ -488,6 +491,10 @@ function undoLinkAction(id) {
     const name = findPlayer(a.nome) || a.nome;
     const prev = (a.prev || {}).pay;
     if (prev) payments[name] = prev; else delete payments[name];
+  } else if (a.tipo === 'cheguei') {
+    const name = findPlayer(a.nome) || a.nome;
+    arrived = arrived.filter(n => n !== name);
+    if (draftStarted && whereIs(name) === 'fila') playerQueue = playerQueue.filter(n => n !== name);
   }
   a.undone = true;
   rerenderPeople();
@@ -515,7 +522,7 @@ function applyPedidos(pedidos) {
       else if (found) act.ignorado = 'repetido';
       else {
         players.push(nome);
-        if (draftStarted) playerQueue.push(nome);
+        queueIfHere(nome);
       }
     } else if (p.tipo === 'sair') {
       if (!found) act.ignorado = 'naoachou';
@@ -534,6 +541,10 @@ function applyPedidos(pedidos) {
         act.prev = { pay: payments[found] || null };
         payments[found] = 'aconfirmar';
       }
+    } else if (p.tipo === 'cheguei') {
+      if (!found) act.ignorado = 'naoachou';
+      else if (isHere(found)) { act.nome = found; act.ignorado = 'jaChegou'; }
+      else { act.nome = found; arrived.push(found); queueIfHere(found); }
     } else return;
     linkActions.push(act);
   });

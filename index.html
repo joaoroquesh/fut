@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Fut Shalom</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -114,7 +114,8 @@
       <div class="player-list-header">
         <span id="playerCount"></span>
       </div>
-      <div id="paySummary" class="pay-summary"></div>
+      <div id="arrSummary" class="arr-box"></div>
+        <div id="paySummary" class="pay-summary"></div>
       <div id="payMath" class="pay-math"></div>
       <div id="playerList" class="plist"></div>
       <p class="star-tooltip">Toque num nome para marcar ⭐ craque (os craques ficam em times diferentes). Toque em ⋯ para corrigir o nome ou tirar da lista.</p>
@@ -212,11 +213,13 @@
     <div id="matchQueueView" class="hidden">
       <section class="card add-to-queue">
         <h2 class="card-title">Chegou mais alguém?</h2>
+        <p class="hint">Escolha da lista ou escreva um nome novo. Quem é novo entra devendo o pagamento.</p>
         <div class="player-input">
           <label class="star-toggle-inline" title="Craque"><input type="checkbox" id="queuePlayerStar"><span>⭐</span></label>
-          <input type="text" id="queuePlayerName" placeholder="Nome (entra no fim da fila)" enterkeyhint="done" autocomplete="off" onkeydown="if(event.key==='Enter') addPlayerToQueue()">
+          <input type="text" id="queuePlayerName" placeholder="Nome (entra no fim da fila)" enterkeyhint="done" autocomplete="off" oninput="renderWaitingList()" onkeydown="if(event.key==='Enter') addPlayerToQueue()">
           <button aria-label="Adicionar na fila" onclick="addPlayerToQueue()">+</button>
         </div>
+        <div id="matchWaiting" class="match-waiting"></div>
       </section>
 
       <section id="matchQueue" class="match-queue card"></section>
@@ -315,18 +318,18 @@
     </div>
   </div>
 
-  <script src="js/ui.js?v=5"></script>
-  <script src="js/utils.js?v=5"></script>
-  <script src="js/state.js?v=5"></script>
-  <script src="js/teams.js?v=5"></script>
-  <script src="js/stars.js?v=5"></script>
-  <script src="js/setup.js?v=5"></script>
-  <script src="js/config.js?v=5"></script>
-  <script src="js/timer.js?v=5"></script>
-  <script src="js/match.js?v=5"></script>
-  <script src="js/ranking.js?v=5"></script>
-  <script src="js/people.js?v=5"></script>
-  <script src="js/sync.js?v=5"></script>
-  <script src="js/live.js?v=5"></script>
+  <script src="js/ui.js?v=6"></script>
+  <script src="js/utils.js?v=6"></script>
+  <script src="js/state.js?v=6"></script>
+  <script src="js/teams.js?v=6"></script>
+  <script src="js/stars.js?v=6"></script>
+  <script src="js/setup.js?v=6"></script>
+  <script src="js/config.js?v=6"></script>
+  <script src="js/timer.js?v=6"></script>
+  <script src="js/match.js?v=6"></script>
+  <script src="js/ranking.js?v=6"></script>
+  <script src="js/people.js?v=6"></script>
+  <script src="js/sync.js?v=6"></script>
+  <script src="js/live.js?v=6"></script>
 </body>
 </html>

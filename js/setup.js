@@ -13,6 +13,59 @@ function whereIs(name) {
   return null;
 }
 
+// Check-in: quando alguém já foi marcado como presente, só quem chegou entra no sorteio e na fila
+function checkinActive() { return arrived.length > 0; }
+function isHere(name) { return arrived.includes(name); }
+// Depois do sorteio, quem entra na lista vai para o fim da fila (com check-in, só depois de chegar)
+function queueIfHere(name) {
+  if (!draftStarted || playerQueue.includes(name) || whereIs(name)) return;
+  if (checkinActive() && !isHere(name)) return;
+  playerQueue.push(name);
+}
+function toggleArrived(name) {
+  const snap = undoSnapshot();
+  if (isHere(name)) {
+    if (draftStarted && whereIs(name) === 'quadra') {
+      arrived = arrived.filter(n => n !== name);
+      offerUndo(`${name} desmarcado (continua em quadra)`, snap);
+    } else {
+      arrived = arrived.filter(n => n !== name);
+      if (draftStarted) playerQueue = playerQueue.filter(n => n !== name);
+      offerUndo(`${name}: chegada desmarcada`, snap);
+    }
+  } else {
+    arrived.push(name);
+    queueIfHere(name);
+    offerUndo(draftStarted ? `${name} chegou e foi para a fila` : `${name} chegou`, snap);
+  }
+  rerenderPeople();
+  if (draftStarted && courts.length && typeof renderMatchScreen === 'function') { renderTeamsScreen(); renderMatchScreen(); }
+  saveState();
+}
+// Durante o jogo: quem estava na lista chegou agora e vai para o fim da fila
+function arriveNow(name) {
+  const snap = undoSnapshot();
+  if (!isHere(name)) arrived.push(name);
+  if (draftStarted && !whereIs(name)) playerQueue.push(name);
+  rerenderPeople();
+  if (draftStarted && courts.length) { renderTeamsScreen(); renderMatchScreen(); }
+  saveState();
+  offerUndo(`${name} chegou e foi para a fila`, snap);
+}
+function arrivedHintHtml() {
+  const n = players.filter(isHere).length;
+  if (!n) return `<p class="hint arr-hint">Para sortear só com quem já está no local, toque em "chegou?" ao lado de cada nome. Sem ninguém marcado, o sorteio usa a lista toda.</p>`;
+  const per = playersPerTeam * 2;
+  const quadras = Math.floor(n / per);
+  let t = `<strong>Chegaram ${n} de ${players.length}.</strong> Só quem chegou entra no sorteio e na fila.`;
+  if (quadras < 1) t += ` Faltam ${per - n} para o primeiro jogo.`;
+  else {
+    const falta = (quadras + 1) * per - n;
+    t += ` Dá para ${quadras} quadra${quadras > 1 ? 's' : ''}. Com mais ${falta} dá para ${quadras + 1}.`;
+  }
+  return `<p class="arr-summary">${t}</p>`;
+}
+
 function addPlayer() {
   const input = document.getElementById('playerName');
   const name = input.value.trim();
@@ -22,7 +75,7 @@ function addPlayer() {
     return;
   }
   players.push(name);
-  if (draftStarted) playerQueue.push(name);   // depois do sorteio, entra no fim da fila
+  queueIfHere(name);   // depois do sorteio, entra no fim da fila
   input.value = '';
   input.focus();
   renderPlayerList();
@@ -37,6 +90,7 @@ function dropPlayer(name) {
   playerQueue = playerQueue.filter(p => p !== name);
   inactivePlayers = inactivePlayers.filter(p => p !== name);
   delete payments[name];
+  arrived = arrived.filter(p => p !== name);
 }
 
 function removePlayer(name) {
@@ -67,10 +121,14 @@ function renderPlayerList() {
         <span class="pname-text">${isStar ? '⭐ ' : ''}${escapeHtml(p)}</span>
         ${tags.map(t => `<span class="ptag">${t}</span>`).join('')}
       </button>
+      <button class="arr-pill ${isHere(p) ? 'arr-on' : 'arr-off'}" aria-label="${isHere(p) ? escapeHtml(p) + ' chegou. Desmarcar' : 'Marcar que ' + escapeHtml(p) + ' chegou'}" onclick="toggleArrived('${escapeJs(p)}')">${isHere(p) ? 'chegou ✓' : 'chegou?'}</button>
       ${payOn ? payPillHtml(p) : ''}
       <button class="pmore" aria-label="Mais opções de ${escapeHtml(p)}" onclick="openListPlayerMenu('${escapeJs(p)}')">⋯</button>
     </div>`;
   }).join('');
+
+  const arrBox = document.getElementById('arrSummary');
+  if (arrBox) arrBox.innerHTML = players.length ? arrivedHintHtml() : '';
 
   const sum = document.getElementById('paySummary');
   if (sum) sum.innerHTML = payOn && players.length ? paySummaryHtml() : '';
@@ -143,7 +201,7 @@ function processBulkImport() {
   names.forEach(name => {
     if (!findPlayer(name)) {
       players.push(name);
-      if (draftStarted) playerQueue.push(name);
+      queueIfHere(name);
       added++;
     }
   });
@@ -161,7 +219,12 @@ function processBulkImport() {
 
 function startDraft() {
   const minPlayers = playersPerTeam * numCourts * 2;
-  if (players.length < minPlayers) {
+  const pool = checkinActive() ? players.filter(isHere) : [...players];
+  if (checkinActive() && pool.length < minPlayers) {
+    showError(`Chegaram ${pool.length}. Para ${numCourts > 1 ? numCourts + ' quadras' : 'começar'} precisa de ${minPlayers} (${playersPerTeam} por time). Marque quem chegou ou diminua os jogadores por time.`);
+    return;
+  }
+  if (pool.length < minPlayers) {
     if (numCourts > 1) {
       showError(`Precisa de pelo menos ${minPlayers} jogadores (${playersPerTeam} × ${numCourts * 2} times)`);
     } else {
@@ -174,7 +237,7 @@ function startDraft() {
 
   // Use balanced distribution across ALL teams (including queue teams)
   const mix = prioritizeArrival ? arrivalMixFactor / 100 : -1;
-  const { teams, remaining } = balancedDistribute([...players], starPlayers, playersPerTeam, mix);
+  const { teams, remaining } = balancedDistribute(pool, starPlayers, playersPerTeam, mix);
 
   if (teams.length < numCourts * 2) {
     showError(`Não há jogadores suficientes para formar ${numCourts} jogo${numCourts > 1 ? 's' : ''}`);

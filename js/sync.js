@@ -204,7 +204,7 @@ function applySync() {
       else if (x.item.pago && !x.item.cortesia && st !== 'pago') { payments[nome] = 'pago'; feitos.pago++; }
     } else if (x.escolha === 'outra' && !findPlayer(x.nome)) {
       players.push(x.nome);
-      if (draftStarted) playerQueue.push(x.nome);
+      queueIfHere(x.nome);
       setPay(x.nome, x.item);
       feitos.entrou++;
     }
@@ -212,7 +212,7 @@ function applySync() {
   p.add.filter(x => x.on).forEach(x => {
     if (findPlayer(x.nome)) return;
     players.push(x.nome);
-    if (draftStarted) playerQueue.push(x.nome);
+    queueIfHere(x.nome);
     setPay(x.nome, x.item);
     feitos.entrou++;
   });

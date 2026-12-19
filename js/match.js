@@ -307,6 +307,24 @@ function renderMatchScreen() {
   if (timerTicker === null && courts.some(c => c.timerRunning)) ensureTicker();
   renderTimeUpBar();
   if (typeof renderPayCard === 'function') { renderPayCard(); renderLinkLog(); }
+  renderWaitingList();
+}
+
+// Quem está na lista mas ainda não entrou no jogo: um toque marca que chegou e põe na fila
+function renderWaitingList() {
+  const box = document.getElementById('matchWaiting');
+  if (!box) return;
+  const input = document.getElementById('queuePlayerName');
+  const q = input ? normTeamName(input.value.trim()) : '';
+  const fora = players.filter(p => !whereIs(p));
+  const shown = q ? fora.filter(p => normTeamName(p).includes(q)) : fora;
+  if (!fora.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<h3>Da lista, ainda fora do jogo <span class="count">${fora.length}</span></h3>
+    ${shown.length ? shown.map(p => `<div class="wait-row">
+      <span class="wait-name">${escapeHtml(p)}</span>
+      ${payOn ? payPillHtml(p) : ''}
+      <button class="btn-secondary btn-small" onclick="arriveNow('${escapeJs(p)}')">Chegou</button>
+    </div>`).join('') : '<p class="hint">Ninguém da lista com esse nome. Toque em + para pôr como nome novo.</p>'}`;
 }
 
 function renderQueueDisplay() {
@@ -388,7 +406,18 @@ function addPlayerToQueue() {
     uiAlert(`${name} já está no jogo.`);
     return;
   }
-  if (!players.includes(name)) players.push(name);
+  // Já estava na lista (escrito de outro jeito)? Usa o nome da lista
+  const known = findPlayer(name);
+  if (known) {
+    if (!arrived.includes(known)) arrived.push(known);
+    if (!playerQueue.includes(known) && !whereIs(known)) playerQueue.push(known);
+    input.value = '';
+    renderMatchScreen(); rerenderPeople(); saveState();
+    uiToast(`${known} chegou e foi para a fila`);
+    return;
+  }
+  players.push(name);
+  if (checkinActive() && !arrived.includes(name)) arrived.push(name);
   const starCheckbox = document.getElementById('queuePlayerStar');
   if (starCheckbox && starCheckbox.checked) {
     if (!starPlayers.includes(name)) starPlayers.push(name);

@@ -58,6 +58,7 @@ let priceHour = 0;           // quanto custa a hora de uma quadra (R$); 0 = não
 let payments = {};           // nome -> 'aconfirmar' | 'pago' (sem nada = não pagou)
 let listOpen = true;         // quem tem o link de ver pode entrar na lista
 let linkActions = [];        // [{ id, tipo, nome, quem, at, undone, ignorado, prev }]
+let arrived = [];           // quem já chegou no local (check-in); vazio = sorteio com a lista toda
 let pedidoSeq = 0;           // último pedido do link já aplicado
 let gameStarted = false;     // já apertaram "Começar o jogo" depois do sorteio
 
@@ -134,6 +135,7 @@ function serializeState() {
     listOpen,
     linkActions,
     pedidoSeq,
+    arrived,
     gameStarted
   };
 }
@@ -236,6 +238,7 @@ function loadStateV2(state) {
   listOpen = state.listOpen !== false;
   linkActions = state.linkActions || [];
   pedidoSeq = state.pedidoSeq || 0;
+  arrived = Array.isArray(state.arrived) ? state.arrived : [];
   gameStarted = state.gameStarted != null ? !!state.gameStarted : (!!state.draftStarted && state.currentScreen === 'screen-match');
 
   // Restore courts
@@ -349,6 +352,7 @@ function clearAll() {
   payments = {};
   listOpen = true;
   linkActions = [];
+  arrived = [];
   gameStarted = false;
   const payEl = document.getElementById('payOn');
   if (payEl) payEl.checked = true;

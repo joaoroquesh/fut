@@ -293,7 +293,8 @@ function buildLiveSnapshot(logMax = LIVE_LOG_MAX) {
       payments,
       listOpen,
       linkActions: linkActions.slice(-60),
-      pedidoSeq
+      pedidoSeq,
+      arrived
     }
   };
 }
@@ -500,6 +501,7 @@ function applyRemoteState(raw) {
     if (f.priceHour != null) priceHour = f.priceHour;
     if (f.listOpen != null) listOpen = f.listOpen !== false;
     if (Array.isArray(f.linkActions)) linkActions = f.linkActions;
+    if (Array.isArray(f.arrived)) arrived = f.arrived;
     if (f.pedidoSeq != null) pedidoSeq = Math.max(f.pedidoSeq, 0);
     playersPerTeam = st.playersPerTeam || playersPerTeam;
     gameTimeMinutes = st.gameTimeMinutes || gameTimeMinutes;
@@ -757,6 +759,7 @@ function effectiveList(st) {
     if (p.tipo === 'entrar' && !x && f.listOpen !== false) list.push({ nome: p.nome, pay: 'none', pend: true });
     if (p.tipo === 'sair' && x) x.saindo = true;
     if (p.tipo === 'paguei' && x && x.pay !== 'pago' && x.pay !== 'cortesia') { x.pay = 'aconfirmar'; x.payPend = true; }
+    if (p.tipo === 'cheguei' && x) x.arrPend = true;
   });
   return list;
 }
@@ -803,6 +806,10 @@ function meCardHtml(st) {
     else if (w && w.tipo === 'fila') lines.push(w.grupo === 0 ? '<strong>Você entra no próximo jogo.</strong>' : `<strong>Faltam ${w.grupo} time${w.grupo > 1 ? 's' : ''} antes do seu.</strong>`);
     else if (w && w.tipo === 'banco') lines.push('<strong>Você está no banco.</strong> Fale com quem organiza para voltar.');
     else lines.push(`<strong>Você está na lista</strong> (${pos}º).`);
+    const here = (f.arrived || []).some(n => normTeamName(n) === normTeamName(item.nome));
+    if (here) lines.push('Chegada marcada ✓');
+    else if (item.arrPend) lines.push('Você avisou que chegou. Aparece assim que quem organiza receber.');
+    else if (!(w && w.tipo === 'quadra')) { lines.push('Já está no local? Avise para entrar no sorteio e na fila.'); actions += `<button class="btn-primary" onclick="sendPedido('cheguei', '${meJs}')">Cheguei</button>`; }
     if (f.payOn !== false) {
       if (item.pay === 'pago') lines.push('Pagamento confirmado ✓');
       else if (item.pay === 'cortesia') lines.push('Você está como cortesia, não precisa pagar.');
