@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Fut Shalom</title>
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 
@@ -209,8 +209,11 @@
       <section id="payCard" class="card pay-card"></section>
     </div>
 
-    <!-- Fila, banco, quem chegou e regras -->
+    <!-- Fila, pausados, quem ainda vai chegar e regras -->
     <div id="matchQueueView" class="hidden">
+      <section id="matchQueue" class="match-queue card"></section>
+      <section id="inactiveSection" class="inactive-section card hidden"></section>
+
       <section class="card add-to-queue">
         <h2 class="card-title">Chegou mais alguém?</h2>
         <p class="hint">Escolha da lista ou escreva um nome novo. Quem é novo entra devendo o pagamento.</p>
@@ -222,9 +225,7 @@
         <div id="matchWaiting" class="match-waiting"></div>
       </section>
 
-      <section id="matchQueue" class="match-queue card"></section>
       <section id="linkLogMatch" class="card link-log hidden"></section>
-      <section id="inactiveSection" class="inactive-section card hidden"></section>
 
       <section class="card">
         <button class="btn-link" onclick="toggleMatchConfig()">⚙ Mudar regras (jogadores, minutos, gols)</button>
@@ -318,18 +319,18 @@
     </div>
   </div>
 
-  <script src="js/ui.js?v=12"></script>
-  <script src="js/utils.js?v=12"></script>
-  <script src="js/state.js?v=12"></script>
-  <script src="js/teams.js?v=12"></script>
-  <script src="js/stars.js?v=12"></script>
-  <script src="js/setup.js?v=12"></script>
-  <script src="js/config.js?v=12"></script>
-  <script src="js/timer.js?v=12"></script>
-  <script src="js/match.js?v=12"></script>
-  <script src="js/ranking.js?v=12"></script>
-  <script src="js/people.js?v=12"></script>
-  <script src="js/sync.js?v=12"></script>
-  <script src="js/live.js?v=12"></script>
+  <script src="js/ui.js?v=13"></script>
+  <script src="js/utils.js?v=13"></script>
+  <script src="js/state.js?v=13"></script>
+  <script src="js/teams.js?v=13"></script>
+  <script src="js/stars.js?v=13"></script>
+  <script src="js/setup.js?v=13"></script>
+  <script src="js/config.js?v=13"></script>
+  <script src="js/timer.js?v=13"></script>
+  <script src="js/match.js?v=13"></script>
+  <script src="js/ranking.js?v=13"></script>
+  <script src="js/people.js?v=13"></script>
+  <script src="js/sync.js?v=13"></script>
+  <script src="js/live.js?v=13"></script>
 </body>
 </html>
