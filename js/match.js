@@ -150,6 +150,7 @@ function courtCardHtml(c, ci, opts = {}) {
       <span class="cs-x">×</span>
       <div class="cs-team side-b">${teamName('B')}${goals('B')}</div>
     </div>
+    ${ro ? '' : lancesHtml(currentLances(ci))}
     ${ro ? '' : `<div class="court-actions">
       <button class="btn-secondary btn-small" aria-expanded="${open}" onclick="toggleCourtPlayers(${ci})">${open ? 'Esconder jogadores' : 'Ver jogadores'}</button>
       ${st === 'ended' ? '' : `<button class="btn-secondary btn-small" onclick="openFinishMatch(${ci})">Encerrar jogo</button>`}
@@ -472,15 +473,38 @@ async function openScorerMenu(ci, team, i) {
     return;
   }
   // Gol: soma no placar e pergunta quem deu a assistência
-  scorers.push(ev('gol'));
+  const golEv = ev('gol');
+  scorers.push(golEv);
   const mates = arr.filter(p => p !== name);
   const assist = mates.length ? await scorerDialog(`Gol de ${name}. Quem deu a assistência?`, [
     ...mates.map(p => ({ label: p, value: p })),
     { label: 'Sem assistência', value: '', cls: 'btn-link' }
   ]) : '';
-  if (assist) scorers.push({ ...ev('assist'), name: assist });
+  if (assist) scorers.push({ ...ev('assist'), name: assist, of: golEv.id });
   changeGoals(ci, team, 1);
   offerUndo(assist ? `Gol de ${name}, assistência de ${assist}` : `Gol de ${name}`, snap);
+}
+
+// Lances do jogo que está rolando numa quadra (depois do último jogo encerrado nela)
+function currentLances(ci) {
+  let since = 0;
+  gameLog.forEach(m => { if (m.court === ci && !m.closedCourt && m.at > since) since = m.at; });
+  return scorers.filter(e => e.court === ci && e.at > since);
+}
+
+// Uma linha por lance: "⚽ Gol: Fulano · Assist.: Beltrano"
+function lancesHtml(evs) {
+  if (!evs || !evs.length) return '';
+  const lines = [];
+  const used = new Set();
+  evs.forEach(e => {
+    if (e.tipo !== 'gol') return;
+    const a = evs.find(x => x.tipo === 'assist' && x.of === e.id);
+    if (a) used.add(a.id);
+    lines.push(`⚽ Gol: ${escapeHtml(e.name)}${a ? ` · Assist.: ${escapeHtml(a.name)}` : ''}`);
+  });
+  evs.forEach(e => { if (e.tipo === 'assist' && !used.has(e.id)) lines.push(`Assist.: ${escapeHtml(e.name)}`); });
+  return `<ul class="lances">${lines.map(l => `<li>${l}</li>`).join('')}</ul>`;
 }
 
 // --- Chegou mais alguém (entra no fim da fila) ---
@@ -899,7 +923,8 @@ function applyPendingResult() {
     goalsB: pendingResult.goalsB,
     result: pendingResult.result,
     playersA: pendingResult.prevPlayersA,
-    playersB: pendingResult.prevPlayersB
+    playersB: pendingResult.prevPlayersB,
+    lances: currentLances(ci).map(e => ({ id: e.id, tipo: e.tipo, name: e.name, of: e.of || null }))
   });
   court.teamA = pendingResult.nextTeamA;
   court.teamB = pendingResult.nextTeamB;
@@ -956,6 +981,7 @@ function historyListHtml(log, opts = {}) {
         <span class="history-team-name${winB ? ' won' : ''}">${escapeHtml(m.teamB)}</span>
       </div>
       <div class="history-players"><span>${(m.playersA || []).map(escapeHtml).join(', ')}</span><span class="history-vs">×</span><span>${(m.playersB || []).map(escapeHtml).join(', ')}</span></div>
+      ${lancesHtml(m.lances)}
       ${ro ? '' : `<button class="btn-link history-fix" onclick="openHistoryEntry(${i})">Corrigir</button>`}
     </article>`;
   }).join('');
