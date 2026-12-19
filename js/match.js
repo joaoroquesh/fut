@@ -101,11 +101,14 @@ function courtCardHtml(c, ci, opts = {}) {
   const player = (name, team, i) => {
     const star = stars.includes(name) ? '⭐ ' : '';
     if (ro) return `<span class="player-swap${opts.me && opts.me === name ? ' is-me' : ''}">${star}${escapeHtml(name)}</span>`;
-    return `<span class="player-swap${sel(team, i) ? ' selected' : ''}"
+    const g = scorers.filter(e => e.name === name && e.tipo === 'gol').length;
+    const a = scorers.filter(e => e.name === name && e.tipo === 'assist').length;
+    const badge = (g ? ` <span class="sc-badge">⚽${g > 1 ? g : ''}</span>` : '') + (a ? ` <span class="sc-badge">A${a > 1 ? a : ''}</span>` : '');
+    return `<span class="cp-row"><span class="player-swap${sel(team, i) ? ' selected' : ''}"
       onclick="selectPlayerForSwap(${ci}, '${team}', ${i})"
       onmousedown="startLongPress(${ci}, '${team}', ${i})" onmouseup="cancelLongPress()" onmouseleave="cancelLongPress()"
       ontouchstart="startLongPress(${ci}, '${team}', ${i})" ontouchend="cancelLongPress()" ontouchmove="cancelLongPress()" ontouchcancel="cancelLongPress()"
-    >${star}${escapeHtml(name)}</span>`;
+    >${star}${escapeHtml(name)}${badge}</span><button class="cp-more" aria-label="Gol ou assistência de ${escapeHtml(name)}" onclick="openScorerMenu(${ci}, '${team}', ${i})">⋯</button></span>`;
   };
 
   const teamName = side => {
@@ -422,6 +425,62 @@ function changeGoals(ci, team, delta) {
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
     setTimeout(() => openFinishMatch(ci, c.goalsA >= goalsPerMatch ? 'A' : 'B'), 300);
   }
+}
+
+// --- Quem fez o gol e quem deu a assistência ---
+
+function scorerDialog(title, buttons) {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-overlay dialog-overlay';
+    wrap.innerHTML = `<div class="modal-content dialog sc-dialog" role="dialog" aria-modal="true">
+      <h3 class="dialog-title"></h3><div class="sc-options"></div></div>`;
+    wrap.querySelector('.dialog-title').textContent = title;
+    const box = wrap.querySelector('.sc-options');
+    const close = v => { wrap.remove(); resolve(v); };
+    buttons.forEach(b => {
+      const el = document.createElement('button');
+      el.className = b.cls || 'btn-secondary';
+      el.textContent = b.label;
+      el.onclick = () => close(b.value);
+      box.appendChild(el);
+    });
+    wrap.onclick = e => { if (e.target === wrap) close(null); };
+    document.body.appendChild(wrap);
+  });
+}
+
+async function openScorerMenu(ci, team, i) {
+  const c = courts[ci];
+  const arr = c && (team === 'A' ? c.teamA : c.teamB);
+  const name = arr && arr[i];
+  if (!name) return;
+  const choice = await scorerDialog(name, [
+    { label: '⚽ Fez gol', value: 'gol', cls: 'btn-primary' },
+    { label: 'Deu assistência', value: 'assist' },
+    { label: 'Mais opções (trocar, banco, sair)', value: 'mais' },
+    { label: 'Cancelar', value: null, cls: 'btn-link' }
+  ]);
+  if (choice === 'mais') { activeCourtIndex = ci; showPlayerActionModal(name, team, i); return; }
+  if (!choice) return;
+  const snap = undoSnapshot();
+  const ev = tipo => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), court: ci, name: tipo === 'gol' ? name : null, tipo });
+  if (choice === 'assist') {
+    scorers.push({ ...ev('assist'), name });
+    renderCourtCard(ci); saveState();
+    offerUndo(`Assistência de ${name}`, snap);
+    return;
+  }
+  // Gol: soma no placar e pergunta quem deu a assistência
+  scorers.push(ev('gol'));
+  const mates = arr.filter(p => p !== name);
+  const assist = mates.length ? await scorerDialog(`Gol de ${name}. Quem deu a assistência?`, [
+    ...mates.map(p => ({ label: p, value: p })),
+    { label: 'Sem assistência', value: '', cls: 'btn-link' }
+  ]) : '';
+  if (assist) scorers.push({ ...ev('assist'), name: assist });
+  changeGoals(ci, team, 1);
+  offerUndo(assist ? `Gol de ${name}, assistência de ${assist}` : `Gol de ${name}`, snap);
 }
 
 // --- Chegou mais alguém (entra no fim da fila) ---

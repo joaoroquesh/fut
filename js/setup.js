@@ -246,7 +246,7 @@ function startDraft() {
 
   // Histórico e ranking valem para o dia: um sorteio novo horas depois começa do zero
   const lastGame = gameLog.length ? gameLog[gameLog.length - 1].at : null;
-  if (lastGame && Date.now() - lastGame > 10 * 3600 * 1000) gameLog = [];
+  if (lastGame && Date.now() - lastGame > 10 * 3600 * 1000) { gameLog = []; scorers = []; }
 
   // Create courts
   courts = [];

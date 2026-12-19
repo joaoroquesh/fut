@@ -294,7 +294,8 @@ function buildLiveSnapshot(logMax = LIVE_LOG_MAX) {
       listOpen,
       linkActions: linkActions.slice(-60),
       pedidoSeq,
-      arrived
+      arrived,
+      scorers: scorers.slice(-300)
     }
   };
 }
@@ -502,6 +503,7 @@ function applyRemoteState(raw) {
     if (f.listOpen != null) listOpen = f.listOpen !== false;
     if (Array.isArray(f.linkActions)) linkActions = f.linkActions;
     if (Array.isArray(f.arrived)) arrived = f.arrived;
+    if (Array.isArray(f.scorers)) scorers = f.scorers;
     if (f.pedidoSeq != null) pedidoSeq = Math.max(f.pedidoSeq, 0);
     playersPerTeam = st.playersPerTeam || playersPerTeam;
     gameTimeMinutes = st.gameTimeMinutes || gameTimeMinutes;
@@ -923,10 +925,10 @@ function renderLiveView() {
   }
   if (liveTab === 'ranking') {
     const teams = st.fixed && liveRankingView === 'times';
-    const rows = teams ? computeTeamRanking(log, st.pointsWin, st.pointsDraw) : computeRanking(log, st.pointsWin, st.pointsDraw);
+    const rows = teams ? computeTeamRanking(log, st.pointsWin, st.pointsDraw) : computeRanking(log, st.pointsWin, st.pointsDraw, (st.full || {}).scorers);
     const toggle = st.fixed ? `<div class="chips"><button class="chip${!teams ? ' on' : ''}" onclick="liveSetRanking('pessoas')">Jogadores</button><button class="chip${teams ? ' on' : ''}" onclick="liveSetRanking('times')">Times</button></div>` : '';
     box.innerHTML = `<section class="card"><h2 class="card-title">Ranking do dia</h2>
-      <p class="hint">Vitória vale ${st.pointsWin}, empate vale ${st.pointsDraw}, derrota vale 0.</p>
+      <p class="hint">Vitória vale ${st.pointsWin}, empate vale ${st.pointsDraw}, derrota vale 0. Cada gol vale mais ${POINTS_GOAL} e cada assistência mais ${POINTS_ASSIST}.</p>
       ${toggle}${rankingTableHtml(rows, { teams, stars: st.stars })}</section>`;
     return;
   }

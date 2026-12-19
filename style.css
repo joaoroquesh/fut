@@ -921,3 +921,11 @@ body.editor .editor-only, .editor-mode .editor-only { display: block; }
 .match-waiting h3 { margin: 14px 0 6px; font-size: .95rem; }
 .wait-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
 .wait-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Gol e assistência no nome */
+.cp-row { display: flex; align-items: center; gap: 4px; }
+.cp-row .player-swap { flex: 1; min-width: 0; }
+.cp-more { flex: none; min-width: 34px; min-height: 34px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 1rem; line-height: 1; cursor: pointer; }
+.sc-badge { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+.sc-options { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 60vh; overflow-y: auto; }
+.sc-options button { width: 100%; min-height: 44px; }
