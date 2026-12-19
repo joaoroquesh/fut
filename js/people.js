@@ -261,17 +261,25 @@ function payTap(name) {
 function payCounts() {
   let pago = 0, wait = 0, cortesia = 0;
   players.forEach(p => { const s = payState(p); if (s === 'pago') pago++; else if (s === 'aconfirmar') wait++; else if (s === 'cortesia') cortesia++; });
-  return { pago, wait, cortesia, falta: players.length - pago - wait - cortesia };
+  const naoVeio = players.filter(p => payState(p) === 'none' && !cameToPlay(p)).length;
+  return { pago, wait, cortesia, naoVeio, falta: players.length - pago - wait - cortesia - naoVeio };
 }
 
-// Quem ainda deve: não pagou ou falta confirmar (cortesia não entra)
-function owingPlayers() { return players.filter(p => { const s = payState(p); return s === 'none' || s === 'aconfirmar'; }); }
+// Com check-in, só é cobrado quem veio: marcou que chegou ou está no jogo (quadra, fila, banco)
+function cameToPlay(p) {
+  if (typeof checkinActive !== 'function' || !checkinActive()) return true;
+  return arrived.includes(p) || (draftStarted && !!whereIs(p));
+}
+
+// Quem ainda deve: não pagou ou falta confirmar (cortesia e quem não veio não entram)
+function owingPlayers() { return players.filter(p => { const s = payState(p); return (s === 'none' || s === 'aconfirmar') && cameToPlay(p); }); }
 
 function paySummaryHtml() {
   const c = payCounts();
   const parts = [`<span class="ps ps-ok">${c.pago} pag${c.pago === 1 ? 'ou' : 'aram'}</span>`];
   if (c.wait) parts.push(`<span class="ps ps-wait">${c.wait} para confirmar</span>`);
   parts.push(`<span class="ps">${c.falta} sem pagar</span>`);
+  if (c.naoVeio) parts.push(`<span class="ps">${c.naoVeio} não ${c.naoVeio === 1 ? 'veio' : 'vieram'}</span>`);
   if (c.cortesia) parts.push(`<span class="ps ps-cort">${c.cortesia} cortesia</span>`);
   return parts.join('');
 }
@@ -296,7 +304,9 @@ function renderPayCard() {
   }
   const order = { aconfirmar: 0, none: 1, pago: 2, cortesia: 3 };
   const list = [...players].sort((a, b) => order[payState(a)] - order[payState(b)]);
-  const open = list.filter(p => ['none', 'aconfirmar'].includes(payState(p)));
+  const owing = new Set(owingPlayers());
+  const open = list.filter(p => owing.has(p));
+  const absent = list.filter(p => ['none', 'aconfirmar'].includes(payState(p)) && !owing.has(p));
   const paid = list.filter(p => payState(p) === 'pago');
   const cort = list.filter(p => payState(p) === 'cortesia');
   const row = p => `<div class="prow compact"><button class="pname" onclick="openListPlayerMenu('${escapeJs(p)}')"><span class="pname-text">${escapeHtml(p)}</span>${payWhereTag(p)}</button>${payPillHtml(p)}</div>`;
@@ -307,6 +317,7 @@ function renderPayCard() {
       <button class="btn-secondary btn-small copy-owing" onclick="copyOwing()">Copiar quem falta pagar</button>` : '<p class="hint">Todo mundo pagou.</p>'}
     ${paid.length ? `<details class="more"><summary>Já pagaram (${paid.length})</summary>${paid.map(row).join('')}</details>` : ''}
     ${cort.length ? `<details class="more"><summary>Cortesia (${cort.length})</summary>${cort.map(row).join('')}</details>` : ''}
+    ${absent.length ? `<details class="more"><summary>Não vieram, sem cobrança (${absent.length})</summary>${absent.map(row).join('')}</details>` : ''}
     <p class="hint">Toque em "não pagou" para marcar como pago. Toque no nome para mais opções, como cortesia.</p>`;
 }
 
